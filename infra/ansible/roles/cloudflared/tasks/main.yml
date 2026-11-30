@@ -1,5 +1,6 @@
 ---
-# Install only. The tunnel is wired by hand: cloudflared service install <token>
+# Install, plus a drop-in for the metrics address. The tunnel itself is wired by hand:
+# the token comes from the dashboard, and its routes and Access settings live there too.
 
 - name: Install ca-certificates
   ansible.builtin.apt:
@@ -42,3 +43,30 @@
 - name: Report
   ansible.builtin.debug:
     msg: "{{ inventory_hostname }}: {{ _cf_version.stdout }}"
+
+# The unit comes from `cloudflared service install`, so it is left alone. A drop-in moves the
+# metrics server off localhost, where Uptime Kuma cannot reach /ready. TUNNEL_METRICS is the
+# environment form of --metrics. LAN-facing: it also serves /metrics and /debug/pprof.
+- name: Find the hand-installed service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/cloudflared.service
+  register: _cf_unit
+
+- name: Create the drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/cloudflared.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Serve metrics on the container's address
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/cloudflared.service.d/metrics.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      Environment=TUNNEL_METRICS={{ ansible_host }}:{{ cloudflared_metrics_port }}
+  notify: restart cloudflared

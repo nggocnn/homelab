@@ -65,13 +65,13 @@ Losing them once (2026-11) meant regaining the nodes through the web UI's root s
 | `playbooks/01-cluster.yml` | Forms the cluster **`pve`**, created on **`pve-01`**, and checks node-to-node SSH. Then the pools, and `pve_vip` (`10.10.10.10`) floating across the nodes, so the web UI and the API have one address - each node's `pveproxy` certificate is reissued from the cluster CA carrying that name. No-op once done. |
 | `playbooks/02-images.yml` | Puts `pve_lxc_templates`, `pve_isos` and `pve_cloud_images` (to `local:import`) on every node's `local` storage, or only on an entry's `nodes` - downloaded on the node, or pushed from local machine with `src:`. Additive, never deletes. |
 | `playbooks/03-storage.yml` | The `tank` ZFS pool on each node's `pve_tank_disk`: an existing pool is imported (after a reinstall without `zpool export`, only with `-e pve_tank_force_import=true`), a blank disk gets a new one, any other disk is refused, never wiped; with datasets in place of partitions: `tank/backup` (200 GB quota), exported over NFS to the three nodes as the `backup` storage so each node backs up its own guests (only while the pool is mounted), and `tank/nas` for `nas-01`. Then the `daily` backup job: every guest at 03:00, snapshot mode, zstd, keeping 7 daily, 4 weekly and 3 monthly. Its hook stops Pulse for the length of the job, because Pulse's guest-agent reads can collide with a snapshot's filesystem freeze. |
-| `playbooks/10-cloudflared.yml` | Creates its containers like every playbook from here on: `pve_lxc` (create-only, on `lxc_node`) and `guest_ssh` (the user CA as the only authorised key, a host certificate, key-only sshd), then the service. Here `apt_packages` (base + extras, `-e apt_upgrade=true` to upgrade), then cloudflared on `cloudflared-01`. Tunnel token added by hand. |
+| `playbooks/10-cloudflared.yml` | Creates its containers like every playbook from here on: `pve_lxc` (create-only, on `lxc_node`) and `guest_ssh` (the user CA as the only authorised key, a host certificate, key-only sshd), then the service. Here `apt_packages` (base + extras, `-e apt_upgrade=true` to upgrade), then cloudflared on the three replicas, one at a time, with its metrics server moved to each replica's own address so Uptime Kuma can probe `/ready`. The tunnel token, its routes and Cloudflare Access are set by hand - see [Cloudflare Tunnel](#cloudflare-tunnel). |
 | `playbooks/11-tailscale.yml` | `apt_packages`, then Tailscale on `tailscale-01`, advertising `pve_subnet_cidr` once logged in (`tailscale up` by hand, re-run, approve the route in the admin console). Add a second router and Tailscale routes through one at a time and fails over to the other. |
 | `playbooks/12-bastion.yml` | `bastion-01`: the one way in over SSH. `nggocnn` with a password (console, sudo), and a guest key whose 30-day certificate reaches the VMs and the non-edge containers, from the bastion's address only. Also signs the laptop's personal key. No node access. Re-run to renew, or for a new guest's `~/.ssh/config` alias. |
 | `playbooks/13-dns.yml` | `dns-01`: Pi-hole on `:53` with AdGuard on `127.0.0.1:5353` as its only upstream, and keepalived floating `dns_vip` (`10.10.10.51`) across the `dns` group. Config comes from Ansible - **a change made in either web UI is overwritten on the next run**. |
 | `playbooks/14-dns-clients.yml` | Points the nodes (`pvesh`) and the containers created so far (`pct set`) at `lxc_resolvers`. Until 13 has run, creation uses the gateway; containers created later start on `dns_vip`. |
 | `playbooks/20-beszel.yml` | `beszel-01`: the Beszel hub, an agent on each node and VM (per-container stats on Docker hosts), and alerts to Telegram. Host hardware and OS only - CPU, memory, disks, network, temperatures, SMART and failed units. Systems and alerts come from Ansible, so a change made in the web UI is overwritten on the next run. |
-| `playbooks/21-uptime-kuma.yml` | `kuma-01`: Uptime Kuma, which probes the VIPs, the containers and the tunnel from outside and serves a status page. Monitors come from AutoKuma files (`autokuma_monitors` plus a ping per host) and alert to Telegram; a monitor removed there is deleted with its history. Create the admin in the web UI first. |
+| `playbooks/21-uptime-kuma.yml` | `kuma-01`: Uptime Kuma, which probes the VIPs, the containers and the tunnel from outside and serves a status page. Monitors come from AutoKuma files (`autokuma_monitors` plus a ping per host, DNS lookups, and each tunnel replica's `/ready`) and alert to Telegram; a monitor removed there is deleted with its history. Create the admin in the web UI first. |
 | `playbooks/24-pulse.yml` | `pulse-01`: Pulse, a trial beside the two above. Reads the cluster through the API as `pulse@pve` (PVEAuditor, plus `Datastore.AllocateSpace` and `VM.Backup` on `/storage/backup` and `/vms` so it can list backups, token registered once), and an agent on each node adds temperatures, SMART and host metrics - root, reporting only, with a token of its own. No notifications, telemetry off. Polls every 30 s and rolls up every 30 min, to keep its SQLite writes off the NVMe. Installed from the release tarball rather than the vendor's script, so neither the server nor the agents update themselves: set `pulse_version` in `group_vars/all.yml` and re-run (data copied to `/etc/pulse.pre-upgrade` first, downgrades refused, a run reports a newer release). |
 | `playbooks/25-nas.yml` | `nas-01`: Samba for Windows on `tank/nas`, bind-mounted from the node, so the data is not in the container's backups. SMB 2.1 and up for compatibility, every session signed and SMB3 ones encrypted, one user (`nggocnn`, password from `samba-password`), the LAN only, and `wsdd2` so the share shows under Network. Needs 03. Then re-run 13 and 21 for its DNS record and monitoring. |
 | `playbooks/30-docker.yml` | The `docker` group, `docker-01` (pve-01): Ubuntu 24.04 VM from the cloud image (create-only, first boot upgrades), host key trusted through the guest agent, then cloud-init disabled and its drive removed (one restart) so HA can move the VM back after a failover, `nggocnn` with certificate-only SSH and password sudo, then Docker Engine from Docker's repo. Then re-run 13, 20 and 21 for its DNS record and monitoring. |
@@ -174,7 +174,7 @@ Two tools, split so neither repeats the other, each alerting to Telegram on its 
 | Where | Watches |
 | --- | --- |
 | Beszel, `beszel-01:8090` | The nodes and VMs themselves: CPU, memory, disks, network, temperatures, SMART, failed units, and Docker containers. |
-| Uptime Kuma, `kuma-01:3001` | Whether an address answers, from outside: the two VIPs, the containers, the VMs, the tunnel. |
+| Uptime Kuma, `kuma-01:3001` | Whether an address answers, from outside: the two VIPs, the containers, the VMs, each tunnel replica's edge connection, and Access in front of `pve.nggocnn.dev`. |
 | Pulse, `pulse-01:7655` | On trial: nodes, guests, storage and backups in one view from the Proxmox API, host health from its agents. Alerts nowhere. |
 
 Prometheus, Alertmanager, Grafana and Loki on `monitor-01` (cluster alerts, CPU power, per-process
@@ -207,6 +207,72 @@ ansible pve-01 -m fetch -a 'src=/etc/pve/pve-root-ca.pem dest=~/ flat=yes'
 
 The failover times measured with three nodes (a reboot under 1.5 s, a stopped `pveproxy` 6.4 s,
 a stopped corosync no outage) are in this file at `c8b8cf9` on `main`.
+
+### Cloudflare Tunnel
+
+The tunnel `homelab` publishes chosen services under `nggocnn.dev`, with no inbound port open.
+Three replicas, one per node, so losing a node never takes it down:
+
+| Replica | Address | Node |
+| --- | --- | --- |
+| `cloudflared-01` | `10.10.10.101` | pve-01 |
+| `cloudflared-02` | `10.10.10.102` | pve-02 |
+| `cloudflared-03` | `10.10.10.103` | pve-03 |
+
+Each holds four QUIC connections to the nearest edge. The tunnel is remotely managed: routes and
+their settings come from the dashboard (Networking -> Tunnels -> homelab -> Routes) and reach every
+replica within seconds, so nothing about them is in this repo.
+
+**Token.** Installed by hand on each replica, from the tunnel's overview in the dashboard. It is a
+credential, so it stays out of git: `/etc/cloudflared/token` (`600 root:root`), read by the unit
+`cloudflared.service` as `cloudflared --no-autoupdate tunnel run --token-file /etc/cloudflared/token`,
+so it never shows in `ps`. Updates come from apt, through `90-upgrade.yml`. After reinstalling a
+replica, re-run `10-cloudflared.yml` for the metrics drop-in. Rotating the token (Rotate token, on
+the tunnel's overview) means writing the new one on all three.
+
+**Routes.**
+
+| Public name | Origin | Origin settings |
+| --- | --- | --- |
+| `pve.nggocnn.dev` | `https://10.10.10.10:8006` (the cluster VIP) | No TLS Verify, Origin Server Name `pve.nggocnn.internal`, Protect with Access |
+
+Everything else answers 404 at the tunnel.
+
+**Access.** No route is published without a Cloudflare Access application in front of it.
+`pve.nggocnn.dev` has three layers:
+
+1. Access login: a one-time PIN to an email the `Me only` policy allows (Allow, one email, no Bypass or Service Auth rules).
+2. Access MFA: an authenticator app (TOTP) or a security key, remembered for 24 hours.
+3. The Proxmox login.
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| Team | Zero Trust | `nggocnn` (`nggocnn.cloudflareaccess.com`), Free plan |
+| Application | Access controls -> Applications -> `Proxmox` | `pve.nggocnn.dev`, whole host, 24 h session, policy `Me only`, MFA customised to authenticator app or security key |
+| MFA methods | Access controls -> Access settings | Authenticator application and security key allowed, 24 h; global enforcement off, so each application opts in |
+| App Launcher | Access controls -> Access settings -> App Launcher | Policy `Me only`, needed to enrol MFA devices at `nggocnn.cloudflareaccess.com/AddMfaDevice` |
+| Tunnel check | The route's Access settings | Protect with Access, team `nggocnn`, the `Proxmox` application's AUD tag |
+
+The last row makes cloudflared itself refuse a request without a valid Access token for that
+application, so Access protects the origin even if the edge rule were ever removed. The AUD tag is
+under the application's Additional settings; the field takes it only after Enter turns it into a chip.
+
+A lost phone: delete the device under Team & Resources -> Users -> MFA devices, then enrol again.
+Over Tailscale or the LAN, `https://pve.nggocnn.internal:8006` does not pass through Access, so the
+Proxmox login is the only layer there.
+
+**Checks.**
+
+```bash
+curl -sI https://pve.nggocnn.dev/ | head -3     # 302 to nggocnn.cloudflareaccess.com, never 200
+ssh root@10.10.10.101 'journalctl -u cloudflared -n 20 --no-pager'   # "Registered tunnel connection" x4, the pushed config
+curl -s http://10.10.10.101:20241/ready         # {"status":200,"readyConnections":4,...}
+```
+
+Uptime Kuma watches both: a `Tunnel` group with each replica's `/ready`, and `pve.nggocnn.dev
+behind Access`, which only accepts the 302. The edge sends that 302 even with every replica down,
+so it watches Access, not the tunnel. The metrics address also serves `/metrics` and
+`/debug/pprof` to the LAN.
 
 ### DNS
 

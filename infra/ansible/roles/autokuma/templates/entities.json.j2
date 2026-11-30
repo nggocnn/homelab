@@ -30,4 +30,12 @@
 {%-   endfor -%}
 {%- endfor -%}
 
+{#- Each tunnel replica's readiness, under a Tunnel group. -#}
+{%- set _ = m.update({'tunnel': {'type': 'group', 'name': 'Tunnel'}}) -%}
+{%- for h in groups[autokuma_tunnel_hosts] -%}
+{%-   set _ = m.update({'tunnel-' ~ h: {
+        'type': 'http', 'name': h ~ ' ready', 'parent_name': 'tunnel',
+        'url': 'http://' ~ hostvars[h].ansible_host ~ ':' ~ cloudflared_metrics_port ~ '/ready'}}) -%}
+{%- endfor -%}
+
 {{ m | combine(autokuma_monitors) | to_json }}

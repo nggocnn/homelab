@@ -1,0 +1,18 @@
+---
+# Only once the token is installed. The play runs one replica at a time (serial: 1) and each
+# waits until it is back on the edge, so the tunnel never loses every connection at once.
+- name: restart cloudflared
+  ansible.builtin.systemd_service:
+    name: cloudflared
+    state: restarted
+    daemon_reload: true
+  when: _cf_unit.stat.exists
+  notify: wait for cloudflared
+
+- name: wait for cloudflared
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ cloudflared_metrics_port }}/ready"
+  register: _cf_ready
+  until: _cf_ready.status == 200
+  retries: 30
+  delay: 2

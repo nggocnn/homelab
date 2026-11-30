@@ -21,5 +21,9 @@ autokuma_dns_checks:
   local: { hostname: "{{ pve_vip_name }}", expect: "{{ pve_vip }}" }   # Pi-hole's own records
   upstream: { hostname: cloudflare.com }                              # Pi-hole -> AdGuard -> internet
 
+# cloudflared's /ready on each host in autokuma_tunnel_hosts, under a Tunnel group: 200 while
+# that replica holds an edge connection, 503 once it has none.
+autokuma_tunnel_hosts: cloudflared
+
 # Extra monitors, keyed by AutoKuma id. Fields: https://github.com/BigBoot/AutoKuma/tree/master/monitors
 autokuma_monitors: {}

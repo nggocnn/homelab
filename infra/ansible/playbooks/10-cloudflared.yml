@@ -1,13 +1,16 @@
 ---
-# cloudflared-01: created, then cloudflared installed. The tunnel token is added by hand.
+# The cloudflared replicas: created, cloudflared installed, metrics on each one's address.
+# The tunnel token is added by hand on each (see the README's Cloudflare Tunnel section).
 #
 #   ansible-playbook playbooks/10-cloudflared.yml
 #   ansible-playbook playbooks/10-cloudflared.yml -e apt_upgrade=true
 - name: Controller certificate
   ansible.builtin.import_playbook: _ssh-cert.yml
 
+# One at a time, so a restart never takes every replica off the edge together.
 - name: cloudflared
   hosts: cloudflared
+  serial: 1
   gather_facts: false
   roles:
     - pve_lxc
