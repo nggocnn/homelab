@@ -15,6 +15,10 @@ pve_vip: 10.10.10.10
 pve_vip_name: "pve.{{ pve_domain }}"
 dns_vip: 10.10.10.51
 
+# cloudflared's metrics server, on each replica's own address: /ready answers 200 while the
+# replica holds an edge connection. Set in 10-cloudflared.yml, probed by 21-uptime-kuma.yml.
+cloudflared_metrics_port: 20241
+
 # Alerts. One bot for Beszel and Alertmanager; the token and chat ID stay in gitignored files.
 telegram_bot_token_file: "{{ playbook_dir }}/../telegram-bot-token"
 telegram_chat_id_file: "{{ playbook_dir }}/../telegram-chat-id"
