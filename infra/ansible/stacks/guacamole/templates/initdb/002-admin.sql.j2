@@ -1,0 +1,29 @@
+-- Managed by Ansible (homelab/infra/ansible) - do not edit by hand
+-- The admin account, in place of Guacamole's default guacadmin/guacadmin. Postgres runs the files
+-- in this directory only when it creates an empty database: after that the password is changed
+-- in the web UI (Settings > Preferences), not here.
+{% set _salt = (guacamole_admin_user ~ '@' ~ inventory_hostname) | hash('sha256') | upper %}
+INSERT INTO guacamole_entity (name, type) VALUES ('{{ guacamole_admin_user }}', 'USER');
+INSERT INTO guacamole_user (entity_id, password_hash, password_salt, password_date)
+SELECT
+    entity_id,
+    decode('{{ (lookup('ansible.builtin.file', guacamole_admin_password_file) ~ _salt) | hash('sha256') }}', 'hex'),
+    decode('{{ _salt }}', 'hex'),
+    CURRENT_TIMESTAMP
+FROM guacamole_entity WHERE name = '{{ guacamole_admin_user }}' AND type = 'USER';
+
+-- Every system permission, as the default admin had.
+INSERT INTO guacamole_system_permission (entity_id, permission)
+SELECT entity_id, permission::guacamole_system_permission_type
+FROM guacamole_entity,
+     (VALUES ('CREATE_CONNECTION'), ('CREATE_CONNECTION_GROUP'), ('CREATE_SHARING_PROFILE'),
+             ('CREATE_USER'), ('CREATE_USER_GROUP'), ('ADMINISTER')) p (permission)
+WHERE name = '{{ guacamole_admin_user }}' AND type = 'USER';
+
+-- And read, update and administer itself.
+INSERT INTO guacamole_user_permission (entity_id, affected_user_id, permission)
+SELECT e.entity_id, u.user_id, p.permission::guacamole_object_permission_type
+FROM guacamole_entity e
+JOIN guacamole_user u ON u.entity_id = e.entity_id,
+     (VALUES ('READ'), ('UPDATE'), ('ADMINISTER')) p (permission)
+WHERE e.name = '{{ guacamole_admin_user }}' AND e.type = 'USER';

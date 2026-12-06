@@ -66,6 +66,8 @@
   loop: "{{ _templates.results | subelements('files') }}"
   loop_control:
     label: "{{ item.0.item }}/{{ item.1.path | basename }}"
+  # A template at the top of templates/ lives in the stack directory itself, which is 0750 above.
+  when: (item.1.path | dirname | relpath(compose_stack_src ~ '/' ~ item.0.item ~ '/templates')) != '.'
 
 - name: Render the templates
   ansible.builtin.template:

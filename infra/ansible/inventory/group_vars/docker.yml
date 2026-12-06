@@ -9,7 +9,12 @@ vm_disk_gb: 64
 beszel_agent_docker: true   # per-container stats in Beszel
 
 # --- guacamole ----------------------------------------------------------------
-# stacks/guacamole: one login, and an RDP connection to each desktop VM (gnome_rdp on it).
+# stacks/guacamole: nggocnn and one RDP connection per desktop VM (gnome_rdp on it), upserted into
+# its database by guacamole_db; admin manages the rest in the web UI.
 guacamole_user: nggocnn
 guacamole_password_file: "{{ inventory_dir }}/../guacamole-password"   # plaintext, gitignored
+# The database admin. Its password seeds the database once; later changes are made in the web UI.
+guacamole_admin_user: admin
+guacamole_admin_password_file: "{{ inventory_dir }}/../guacamole-admin-password"   # plaintext, gitignored
+guacamole_db_password_file: "{{ inventory_dir }}/../guacamole-db-password"         # plaintext, gitignored
 guacamole_rdp_hosts: "{{ groups['desktop'] | default([]) }}"

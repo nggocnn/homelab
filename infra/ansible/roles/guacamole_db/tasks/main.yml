@@ -1,0 +1,48 @@
+---
+# After compose_stack: the database exists and the schema is in. A desktop VM removed from the
+# inventory keeps its connection; delete it as admin.
+
+- name: Wait for the database
+  ansible.builtin.command:
+    cmd: docker exec {{ guacamole_db_container }} pg_isready -U {{ guacamole_db_user }} -d {{ guacamole_db_name }}
+  register: _ready
+  until: _ready.rc == 0
+  retries: 30
+  delay: 2
+  changed_when: false
+  check_mode: false
+
+# Through stdin, so the passwords never land in a file on the VM.
+- name: Upsert {{ guacamole_user }} and the desktop connections
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - -i
+      - "{{ guacamole_db_container }}"
+      - psql
+      - -U
+      - "{{ guacamole_db_user }}"
+      - -d
+      - "{{ guacamole_db_name }}"
+      - -v
+      - ON_ERROR_STOP=1
+      - --single-transaction
+      - -f
+      - "-"
+    stdin: "{{ lookup('ansible.builtin.template', 'managed.sql.j2') }}"
+  register: _sql
+  # psql prints one command tag per statement: "INSERT 0 n", "UPDATE n", "DELETE n".
+  changed_when: _sql.stdout is search('^(INSERT 0|UPDATE|DELETE) [1-9]', multiline=True)
+  no_log: true
+
+- name: Report the result
+  ansible.builtin.debug:
+    msg: "{{ _sql.stdout_lines | select('search', '^(INSERT|UPDATE|DELETE)') | list }}"
+  when: _sql is changed
+
+# The file login this replaced (user-mapping.xml), no longer mounted. It held the RDP password.
+- name: Remove the old guacamole-home
+  ansible.builtin.file:
+    path: /opt/stacks/guacamole/guacamole-home
+    state: absent
