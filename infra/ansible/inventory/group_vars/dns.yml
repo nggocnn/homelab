@@ -21,6 +21,9 @@ pihole_extra_records:
   - { ip: "{{ hostvars['docker-01'].ansible_host }}", name: "ha.{{ pve_domain }}" }       # Home Assistant :8123
   - { ip: "{{ hostvars['docker-01'].ansible_host }}", name: "esphome.{{ pve_domain }}" }  # ESPHome :6052
   - { ip: "{{ hostvars['docker-01'].ansible_host }}", name: "guacamole.{{ pve_domain }}" }  # Guacamole :8080
+  # The TP-Link router's admin page. The router answers this name itself only for clients that
+  # use it as their resolver; behind Pi-hole the public answer would come back instead.
+  - { ip: "{{ pve_gateway }}", name: tplinkwifi.net }
 
 # --- keepalived ---------------------------------------------------------------
 # 150 / 100 / 50, from position in the group, so a fourth member needs no new var.
