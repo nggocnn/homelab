@@ -1,0 +1,15 @@
+---
+# Guacamole's PostgreSQL in stacks/guacamole: the login and connections that Ansible owns there.
+# Everything else in the database (users, groups and connections made as admin) is left alone.
+guacamole_db_container: guacamole-postgres
+guacamole_db_name: guacamole
+guacamole_db_user: guacamole
+
+# From group_vars/docker.yml: guacamole_user, guacamole_password_file, guacamole_rdp_hosts.
+# One RDP connection per desktop VM, into its headless GNOME session (gnome_rdp).
+guacamole_rdp_parameters:
+  port: "3389"
+  security: nla
+  ignore-cert: "true"        # gnome_rdp's certificate is self-signed
+  resize-method: display-update
+  enable-audio-input: "false"

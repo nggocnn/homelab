@@ -1,30 +1,51 @@
 # docker-01: Apache Guacamole, a remote desktop gateway in the browser. Deployed by 31-stacks.yml to
 # /opt/stacks/guacamole. http://guacamole.nggocnn.internal:8080
 #
-# No database: users and connections come from user-mapping.xml, rendered by Ansible from
-# templates/ (one RDP connection per host in the `desktop` group). guacamole links it into its
-# home at start and rereads it whenever it changes, so a re-run of 31 needs no restart.
+# Logins and connections live in PostgreSQL, in ./postgres on the VM disk (nightly backup, replica).
+#   admin    created with the database from templates/initdb (password: guacamole-admin-password,
+#            then changed in the UI). Manages users, groups, connections and sharing in the web UI.
+#   nggocnn  and one RDP connection per host in the `desktop` group: upserted by the guacamole_db role
+#            on every run of 31, so a change to them in the UI is put back. Anything else made as admin
+#            is left alone.
 # The bundled ban extension blocks an address after repeated failed logins.
 #
-# Pinned; update by bumping both tags together, then: ansible-playbook playbooks/31-stacks.yml -e compose_pull=true
+# Pinned; update guacd and guacamole together, then: ansible-playbook playbooks/31-stacks.yml -e compose_pull=true
+# A Guacamole upgrade may need the release's SQL upgrade script run against ./postgres first.
 services:
   guacd:
     image: guacamole/guacd:1.6.0
     container_name: guacd
     restart: unless-stopped
 
+  postgres:
+    image: postgres:17.9-alpine
+    container_name: guacamole-postgres
+    restart: unless-stopped
+    env_file: ./postgres.env
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro   # run once, into an empty data directory
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guacamole -d guacamole"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   guacamole:
     image: guacamole/guacamole:1.6.0
     container_name: guacamole
     restart: unless-stopped
     depends_on:
-      - guacd
+      guacd:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    env_file: ./guacamole.env   # POSTGRESQL_*: the database login
     ports:
       - "8080:8080"
     environment:
       GUACD_HOSTNAME: guacd
-      GUACAMOLE_HOME: /etc/guacamole-home   # a template the entrypoint links into its own home
       WEBAPP_CONTEXT: ROOT                  # serve at / instead of /guacamole
       TZ: Asia/Ho_Chi_Minh
-    volumes:
-      - ./guacamole-home:/etc/guacamole-home:ro
