@@ -17,13 +17,15 @@
       {%-   set v = hostvars[h] -%}
       {%-   set _ = out.append({'name': h, 'vmid': v.ansible_host.split('.')[-1] | int,
                                 'sid': 'vm:' ~ v.ansible_host.split('.')[-1],
-                                'node': v.vm_node, 'target': v.vm_replicate_to}) -%}
+                                'node': v.vm_node, 'target': v.vm_replicate_to,
+                                'failback': v.ha_failback | default(true) | bool}) -%}
       {%- endfor -%}
       {%- for h in groups['lxc'] | default([]) if hostvars[h].lxc_replicate_to is defined -%}
       {%-   set v = hostvars[h] -%}
       {%-   set _ = out.append({'name': h, 'vmid': v.ansible_host.split('.')[-1] | int,
                                 'sid': 'ct:' ~ v.ansible_host.split('.')[-1],
-                                'node': v.lxc_node, 'target': v.lxc_replicate_to}) -%}
+                                'node': v.lxc_node, 'target': v.lxc_replicate_to,
+                                'failback': v.ha_failback | default(true) | bool}) -%}
       {%- endfor -%}
       {{ out }}
 
@@ -149,6 +151,23 @@
   ansible.builtin.set_fact:
     _ha_rule_ids: "{{ (_ha_rules.stdout | from_json) | map(attribute='rule') | list }}"
 
+# Failback: the home node one priority above the replica's, so HA moves the guest home once that
+# node is back - and allows nothing else while it is up, a manual migration to the replica included.
+# ha_failback: false gives both the same priority: either node, and the guest stays where it is.
+- name: Work out each rule
+  ansible.builtin.set_fact:
+    _ha_affinity: >-
+      {%- set out = {} -%}
+      {%- for g in _ha_vms -%}
+      {%-   set home = (pve_ha_priority | int) if g.failback else (pve_ha_priority | int - 1) -%}
+      {%-   set _ = out.update({g.name: {
+              'nodes': g.node ~ ':' ~ home ~ ',' ~ g.target ~ ':' ~ (pve_ha_priority | int - 1),
+              'comment': (g.name ~ ' prefers ' ~ g.node ~ ', then its replica on ' ~ g.target) if g.failback
+                         else (g.name ~ ' runs on ' ~ g.node ~ ' or its replica on ' ~ g.target ~ ', no failback'),
+            }}) -%}
+      {%- endfor -%}
+      {{ out }}
+
 - name: Add the node-affinity rules
   ansible.builtin.command:
     argv:
@@ -162,12 +181,34 @@
       - --resources
       - "{{ item.sid }}"
       - --nodes
-      - "{{ item.node }}:{{ pve_ha_priority }},{{ item.target }}:{{ pve_ha_priority | int - 1 }}"
+      - "{{ _ha_affinity[item.name].nodes }}"
       - --strict
       - "0"
       - --comment
-      - "{{ item.name }} prefers {{ item.node }}, then its replica on {{ item.target }} (Ansible)"
+      - "{{ _ha_affinity[item.name].comment }} (Ansible)"
   loop: "{{ _ha_vms | rejectattr('name', 'in', _ha_rule_ids | map('regex_replace', '^prefer-', '') | list) | list }}"
   loop_control:
-    label: "{{ item.name }}: {{ item.node }} > {{ item.target }}"
+    label: "{{ item.name }}: {{ _ha_affinity[item.name].nodes }}"
+  changed_when: true
+
+- name: Correct drifted node-affinity rules
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - set
+      - /cluster/ha/rules/prefer-{{ item.name }}
+      - --type
+      - node-affinity
+      - --nodes
+      - "{{ _ha_affinity[item.name].nodes }}"
+      - --comment
+      - "{{ _ha_affinity[item.name].comment }} (Ansible)"
+  vars:
+    _now: "{{ (_ha_rules.stdout | from_json) | selectattr('rule', 'equalto', 'prefer-' ~ item.name) | first | default({}) }}"
+  loop: "{{ _ha_vms }}"
+  loop_control:
+    label: "{{ item.name }}: {{ _ha_affinity[item.name].nodes }}"
+  when:
+    - _now | length > 0
+    - (_now.nodes | default('')).split(',') | sort != _ha_affinity[item.name].nodes.split(',') | sort
   changed_when: true
