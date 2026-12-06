@@ -1,0 +1,42 @@
+#cloud-config
+# Managed by Ansible (homelab/infra/ansible) - do not edit by hand
+# Read by the Ubuntu installer from the root of the rebuilt ISO (/cdrom/autoinstall.yaml).
+autoinstall:
+  version: 1
+  interactive-sections: []
+  refresh-installer:
+    update: false
+  locale: {{ vm_autoinstall_locale }}
+  keyboard:
+    layout: {{ vm_autoinstall_keyboard }}
+  timezone: {{ vm_autoinstall_timezone }}
+  source:
+    id: {{ vm_autoinstall_source }}
+  # One ext4 partition on the largest disk, no LVM: the disk is grown from Proxmox, not inside.
+  storage:
+    layout:
+      name: direct
+  identity:
+    hostname: {{ inventory_hostname }}
+    username: {{ vm_user }}
+    realname: {{ vm_user }}
+    # Same salt as guest_user, so its first run reports the password unchanged.
+    password: "{{ _vm_password | password_hash('sha512', (inventory_hostname | hash('sha256'))[:16]) }}"
+  ssh:
+    install-server: true
+    allow-pw: false
+  packages: {{ vm_autoinstall_packages | to_json }}
+  # The installer gets an address by DHCP. The installed system gets its static one here, and
+  # anything the installer wrote for the live network is dropped so it can't win over it.
+  # Files go in base64, so quotes in the CA line survive the shell.
+  late-commands:
+    - find /target/etc/netplan -name '*.yaml' ! -name '01-network-manager-all.yaml' -delete
+    - rm -f /target/etc/NetworkManager/system-connections/*
+    - echo {{ _vm_netplan | b64encode }} | base64 -d > /target/etc/netplan/90-static.yaml
+    - chmod 600 /target/etc/netplan/90-static.yaml
+    - install -d -m 700 /target/home/{{ vm_user }}/.ssh
+    - echo {{ (vm_authorized_keys | join('\n') ~ '\n') | b64encode }} | base64 -d > /target/home/{{ vm_user }}/.ssh/authorized_keys
+    - chmod 600 /target/home/{{ vm_user }}/.ssh/authorized_keys
+    - curtin in-target -- chown -R {{ vm_user }}:{{ vm_user }} /home/{{ vm_user }}/.ssh
+  # Off, not reboot: Proxmox then detaches the ISO and boots the disk.
+  shutdown: poweroff

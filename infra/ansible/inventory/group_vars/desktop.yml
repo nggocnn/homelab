@@ -1,0 +1,9 @@
+---
+# --- vm ---------------------------------------------------------------------
+# Installed from the desktop ISO with an autoinstall answer file, not from a cloud image.
+vm_install: autoinstall
+vm_iso: local:iso/ubuntu-26.04.1-desktop-amd64.iso   # pve_isos
+vm_autoinstall_source: ubuntu-desktop-minimal
+vm_cores: 4
+vm_memory_mb: 8192
+vm_disk_gb: 64

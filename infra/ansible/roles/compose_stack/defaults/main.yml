@@ -2,6 +2,7 @@
 # Per host: compose_stacks, a list of names under infra/ansible/stacks/. Each stack is
 #   stacks/<name>/compose.yaml   copied as-is (no Jinja: compose files have their own ${VARS})
 #   stacks/<name>/env            optional, ansible-vault encrypted, decrypted on copy to .env
+#   stacks/<name>/templates/     optional, each *.j2 rendered to the same path without .j2
 # and lands in compose_stack_root/<name>, where its bind-mounted data lives beside it.
 compose_stacks: []
 compose_stack_src: "{{ playbook_dir }}/../stacks"

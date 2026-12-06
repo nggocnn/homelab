@@ -1,0 +1,22 @@
+<!-- Managed by Ansible (homelab/infra/ansible) - do not edit by hand -->
+<!-- One Guacamole login, and an RDP connection to each desktop VM's GNOME Remote Login. -->
+<user-mapping>
+  <authorize username="{{ guacamole_user }}"
+             password="{{ lookup('ansible.builtin.file', guacamole_password_file) | hash('sha256') }}"
+             encoding="sha256">
+{% for h in guacamole_rdp_hosts %}
+    <connection name="{{ h }}">
+      <protocol>rdp</protocol>
+      <param name="hostname">{{ hostvars[h].ansible_host }}</param>
+      <param name="port">3389</param>
+      <!-- gnome_rdp's credentials, into the headless GNOME session. -->
+      <param name="username">{{ hostvars[h].ansible_user }}</param>
+      <param name="password">{{ lookup('ansible.builtin.file', vm_password_file) | e }}</param>
+      <param name="security">nla</param>
+      <param name="ignore-cert">true</param>   <!-- gnome_rdp's certificate is self-signed -->
+      <param name="resize-method">display-update</param>
+      <param name="enable-audio-input">false</param>
+    </connection>
+{% endfor %}
+  </authorize>
+</user-mapping>

@@ -7,3 +7,9 @@ vm_disk_gb: 64
 
 # --- monitoring ---------------------------------------------------------------
 beszel_agent_docker: true   # per-container stats in Beszel
+
+# --- guacamole ----------------------------------------------------------------
+# stacks/guacamole: one login, and an RDP connection to each desktop VM (gnome_rdp on it).
+guacamole_user: nggocnn
+guacamole_password_file: "{{ inventory_dir }}/../guacamole-password"   # plaintext, gitignored
+guacamole_rdp_hosts: "{{ groups['desktop'] | default([]) }}"

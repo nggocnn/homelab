@@ -1,0 +1,30 @@
+# docker-01: Apache Guacamole, a remote desktop gateway in the browser. Deployed by 31-stacks.yml to
+# /opt/stacks/guacamole. http://guacamole.nggocnn.internal:8080
+#
+# No database: users and connections come from user-mapping.xml, rendered by Ansible from
+# templates/ (one RDP connection per host in the `desktop` group). guacamole links it into its
+# home at start and rereads it whenever it changes, so a re-run of 31 needs no restart.
+# The bundled ban extension blocks an address after repeated failed logins.
+#
+# Pinned; update by bumping both tags together, then: ansible-playbook playbooks/31-stacks.yml -e compose_pull=true
+services:
+  guacd:
+    image: guacamole/guacd:1.6.0
+    container_name: guacd
+    restart: unless-stopped
+
+  guacamole:
+    image: guacamole/guacamole:1.6.0
+    container_name: guacamole
+    restart: unless-stopped
+    depends_on:
+      - guacd
+    ports:
+      - "8080:8080"
+    environment:
+      GUACD_HOSTNAME: guacd
+      GUACAMOLE_HOME: /etc/guacamole-home   # a template the entrypoint links into its own home
+      WEBAPP_CONTEXT: ROOT                  # serve at / instead of /guacamole
+      TZ: Asia/Ho_Chi_Minh
+    volumes:
+      - ./guacamole-home:/etc/guacamole-home:ro

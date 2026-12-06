@@ -1,0 +1,147 @@
+---
+- name: Read the RDP password
+  ansible.builtin.set_fact:
+    _rdp_password: "{{ lookup('ansible.builtin.file', gnome_rdp_password_file, errors='ignore') | default('', true) }}"
+  no_log: true
+
+- name: Assert the RDP password exists
+  ansible.builtin.assert:
+    that: _rdp_password | length >= 8
+    fail_msg: "Missing or short {{ gnome_rdp_password_file | realpath }}"
+    quiet: true
+
+- name: Read {{ gnome_rdp_user }}'s uid
+  ansible.builtin.command:
+    cmd: id -u {{ gnome_rdp_user }}
+  register: _rdp_uid
+  changed_when: false
+  check_mode: false
+
+- name: Set the user paths
+  ansible.builtin.set_fact:
+    _rdp_dir: /home/{{ gnome_rdp_user }}/.local/share/gnome-remote-desktop
+    _rdp_env:
+      XDG_RUNTIME_DIR: /run/user/{{ _rdp_uid.stdout }}
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ _rdp_uid.stdout }}/bus
+
+# --- system mode off --------------------------------------------------------------
+# It would hold 3389, and its redirection is what breaks guacd.
+- name: Stop the system-mode daemon
+  ansible.builtin.systemd_service:
+    name: gnome-remote-desktop
+    state: stopped
+    enabled: false
+
+# --- headless session -------------------------------------------------------------
+# The shipped unit runs gdm-new-session as a dynamic user in the gdm group, and on 26.04 GDM
+# closes the D-Bus connection on it ("Failed: The connection is closed", exit 70). As root it starts.
+- name: Run the headless session helper as root
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/gnome-headless-session@.service.d/10-root.conf
+    content: |
+      # Managed by Ansible (homelab/infra/ansible) - do not edit by hand
+      [Service]
+      DynamicUser=no
+      User=root
+      Group=root
+    owner: root
+    group: root
+    mode: "0644"
+  register: _rdp_dropin
+
+- name: Start the headless session for {{ gnome_rdp_user }}
+  ansible.builtin.systemd_service:
+    name: gnome-headless-session@{{ gnome_rdp_user }}.service
+    state: "{{ 'restarted' if _rdp_dropin is changed else 'started' }}"
+    enabled: true
+    daemon_reload: "{{ _rdp_dropin is changed }}"
+
+- name: Wait for the session's bus
+  ansible.builtin.wait_for:
+    path: /run/user/{{ _rdp_uid.stdout }}/bus
+    timeout: 60
+
+# --- per-user daemon ------------------------------------------------------------------
+- name: Create the user's remote desktop directory
+  ansible.builtin.file:
+    path: "{{ _rdp_dir }}"
+    state: directory
+    owner: "{{ gnome_rdp_user }}"
+    group: "{{ gnome_rdp_user }}"
+    mode: "0700"
+
+# Self-signed: the only client is guacd, which is told to ignore the certificate.
+- name: Create the TLS certificate
+  ansible.builtin.command:
+    cmd: >-
+      openssl req -x509 -newkey rsa:3072 -nodes -days {{ gnome_rdp_cert_days }}
+      -subj /CN={{ inventory_hostname }}.{{ pve_domain }}
+      -keyout {{ _rdp_dir }}/rdp-tls.key -out {{ _rdp_dir }}/rdp-tls.crt
+    creates: "{{ _rdp_dir }}/rdp-tls.crt"
+  become_user: "{{ gnome_rdp_user }}"
+
+- name: Start the headless daemon with every session
+  ansible.builtin.systemd_service:
+    name: gnome-remote-desktop-headless.service
+    scope: user
+    state: started
+    enabled: true
+  become_user: "{{ gnome_rdp_user }}"
+  environment: "{{ _rdp_env }}"
+
+- name: Read the daemon's settings
+  ansible.builtin.command:
+    cmd: grdctl --headless status --show-credentials
+  become_user: "{{ gnome_rdp_user }}"
+  environment: "{{ _rdp_env }}"
+  register: _grd
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Set the TLS certificate, key and port
+  ansible.builtin.command:
+    cmd: grdctl --headless rdp {{ item.cmd }}
+  loop:
+    - { cmd: "set-tls-cert {{ _rdp_dir }}/rdp-tls.crt", want: "TLS certificate: {{ _rdp_dir }}/rdp-tls.crt" }
+    - { cmd: "set-tls-key {{ _rdp_dir }}/rdp-tls.key", want: "TLS key: {{ _rdp_dir }}/rdp-tls.key" }
+    - { cmd: "set-port {{ gnome_rdp_port }}", want: "Port: {{ gnome_rdp_port }}" }
+    - { cmd: disable-port-negotiation, want: "Negotiate port: no" }
+  when: item.want not in _grd.stdout
+  become_user: "{{ gnome_rdp_user }}"
+  environment: "{{ _rdp_env }}"
+  register: _grd_set
+
+- name: Set the RDP credentials
+  ansible.builtin.command:
+    argv: [grdctl, --headless, rdp, set-credentials, "{{ gnome_rdp_user }}", "{{ _rdp_password }}"]
+  when: >-
+    ('Username: ' ~ gnome_rdp_user) not in _grd.stdout or
+    ('Password: ' ~ _rdp_password) not in _grd.stdout
+  become_user: "{{ gnome_rdp_user }}"
+  environment: "{{ _rdp_env }}"
+  register: _grd_creds
+  no_log: true
+
+- name: Enable RDP
+  ansible.builtin.command:
+    cmd: grdctl --headless rdp enable
+  when: "'Status: enabled' not in _grd.stdout"
+  become_user: "{{ gnome_rdp_user }}"
+  environment: "{{ _rdp_env }}"
+  register: _grd_enable
+
+# The daemon only opens the port, or rereads its settings, when it starts.
+- name: Restart the daemon to apply them
+  ansible.builtin.systemd_service:
+    name: gnome-remote-desktop-headless.service
+    scope: user
+    state: restarted
+  when: _grd_set is changed or _grd_creds is changed or _grd_enable is changed
+  become_user: "{{ gnome_rdp_user }}"
+  environment: "{{ _rdp_env }}"
+
+- name: Wait for RDP on {{ gnome_rdp_port }}
+  ansible.builtin.wait_for:
+    port: "{{ gnome_rdp_port }}"
+    timeout: 120

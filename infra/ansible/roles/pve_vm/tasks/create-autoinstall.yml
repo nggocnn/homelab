@@ -1,0 +1,126 @@
+---
+# vm_install: autoinstall. Boots a copy of vm_iso that carries autoinstall.yaml and installs
+# unattended onto an empty disk; the installer powers off, then the ISO is detached and the VM
+# booted from its disk. A failed install times out with the VM and the ISO left for a look at the console.
+
+- name: Install {{ inventory_hostname }} on {{ vm_node }}
+  when: _vm | length == 0
+  delegate_to: "{{ vm_node }}"
+  vars:
+    _build: "{{ vm_iso_build_dir }}/{{ vm_vmid }}"
+    _iso_volume: "{{ vm_iso.split(':')[0] }}:iso/{{ inventory_hostname }}-autoinstall.iso"
+    _vm_password: "{{ lookup('ansible.builtin.file', vm_password_file, errors='ignore') | default('', true) }}"
+    # NetworkManager renders it: the desktop has no networkd, and the server ISO is fine with either.
+    _vm_netplan: |
+      {{ {'network': {'version': 2, 'renderer': 'NetworkManager', 'ethernets': {'lan0': {
+          'match': {'macaddress': vm_hwaddr | lower},
+          'dhcp4': false,
+          'addresses': [vm_ip ~ '/' ~ vm_prefix],
+          'routes': [{'to': 'default', 'via': vm_gateway}],
+          'nameservers': {'addresses': [vm_nameserver], 'search': [pve_domain]}}}}} | to_nice_yaml(indent=2) }}
+  block:
+    - name: Assert the VM password exists
+      ansible.builtin.assert:
+        that: _vm_password | length >= 8
+        fail_msg: "Missing or short {{ vm_password_file | realpath }} - create it with: read -rsp 'VM password: ' p && printf '%s' \"$p\" > vm-password"
+        quiet: true
+      no_log: true
+
+    - name: Install xorriso, which rebuilds the ISO
+      ansible.builtin.apt:
+        name: xorriso
+        state: present
+
+    - name: Resolve the ISO paths
+      ansible.builtin.command:
+        cmd: pvesm path {{ item }}
+      loop: ["{{ vm_iso }}", "{{ _iso_volume }}"]
+      register: _iso_paths
+      changed_when: false
+
+    - name: Create the build directory
+      ansible.builtin.file:
+        path: "{{ _build }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    # Holds the password hash and the network settings: root-only, and removed below.
+    - name: Write autoinstall.yaml
+      ansible.builtin.template:
+        src: autoinstall.yaml.j2
+        dest: "{{ _build }}/autoinstall.yaml"
+        mode: "0600"
+      no_log: true
+
+    - name: Write grub.cfg
+      ansible.builtin.template:
+        src: grub.cfg.j2
+        dest: "{{ _build }}/grub.cfg"
+        mode: "0644"
+
+    # `replay` keeps the ISO's BIOS and UEFI boot records; only the two files change.
+    - name: Rebuild the ISO as {{ _iso_volume }}
+      ansible.builtin.shell:
+        cmd: >-
+          rm -f {{ _iso_paths.results[1].stdout }} &&
+          xorriso -indev {{ _iso_paths.results[0].stdout }} -outdev {{ _iso_paths.results[1].stdout }}
+          -map {{ _build }}/autoinstall.yaml /autoinstall.yaml
+          -map {{ _build }}/grub.cfg /boot/grub/grub.cfg
+          -boot_image any replay
+
+    - name: Create the VM
+      ansible.builtin.command:
+        cmd: >-
+          qm create {{ vm_vmid }}
+          --name {{ inventory_hostname }}
+          --ostype l26
+          --machine q35
+          --bios {{ vm_bios }}
+          {% if vm_bios == 'ovmf' %}--efidisk0 {{ vm_storage }}:1,efitype=4m,pre-enrolled-keys=1{% endif %}
+          --cpu {{ vm_cpu }}
+          --cores {{ vm_cores }}
+          --memory {{ vm_memory_mb }}
+          --scsihw virtio-scsi-single
+          --scsi0 {{ vm_storage }}:{{ vm_disk_gb }},discard=on,iothread=1,ssd=1
+          --ide2 {{ _iso_volume }},media=cdrom
+          --boot order=scsi0;ide2
+          --vga {{ vm_vga }}
+          {% if vm_vga.startswith('serial') %}--serial0 socket{% endif %}
+          --net0 virtio={{ vm_hwaddr }},bridge={{ vm_bridge }}
+          --agent enabled=1
+          {% if vm_pool %}--pool {{ vm_pool }}{% endif %}
+          --onboot 1
+      register: _create
+
+    - name: Start the installer
+      ansible.builtin.command:
+        cmd: qm start {{ vm_vmid }}
+
+    - name: Wait for the installer to power off (up to {{ vm_autoinstall_timeout_min }} min)
+      ansible.builtin.command:
+        cmd: qm status {{ vm_vmid }}
+      register: _install
+      until: "'status: stopped' in _install.stdout"
+      retries: "{{ vm_autoinstall_timeout_min * 2 }}"
+      delay: 30
+      changed_when: false
+
+    - name: Detach the ISO and boot from the disk
+      ansible.builtin.command:
+        cmd: qm set {{ vm_vmid }} --delete ide2 --boot order=scsi0
+
+    - name: Delete the rebuilt ISO
+      ansible.builtin.file:
+        path: "{{ _iso_paths.results[1].stdout }}"
+        state: absent
+
+    - name: Start the VM
+      ansible.builtin.command:
+        cmd: qm start {{ vm_vmid }}
+  always:
+    - name: Remove the build directory
+      ansible.builtin.file:
+        path: "{{ _build }}"
+        state: absent
