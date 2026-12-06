@@ -7,6 +7,9 @@ vm_prefix: "{{ pve_subnet_cidr.split('/')[1] }}"
 # Proxmox OUI + VMID, so a rebuilt VM keeps its MAC.
 vm_hwaddr: "{{ 'BC:24:11:00:%02X:%02X' | format(vm_vmid | int // 256, vm_vmid | int % 256) }}"
 
+# How the VM is built: cloudimage (vm_image + cloud-init) or autoinstall (vm_iso + an answer file).
+vm_install: cloudimage
+
 # A pve_cloud_images entry, imported as the boot disk and grown to vm_disk_gb.
 vm_image: local:import/ubuntu-24.04-server-cloudimg-amd64-20260926.qcow2
 vm_storage: local-zfs   # ZFS root (answer.toml); replication needs ZFS on both ends
@@ -26,3 +29,20 @@ vm_authorized_keys: []
 # Vendor data on every node: installs qemu-guest-agent, which the host key read needs.
 vm_snippet_storage: local
 vm_snippet: vm-vendor.yaml
+
+# --- autoinstall ----------------------------------------------------------------
+# An Ubuntu installer ISO on vm_node (pve_isos), desktop or live server. A copy is rebuilt on the
+# node with autoinstall.yaml at its root and `autoinstall` on the kernel line, booted once,
+# and deleted when the installer powers the VM off.
+vm_iso: local:iso/ubuntu-26.04.1-desktop-amd64.iso
+vm_iso_build_dir: /var/tmp/vm-autoinstall
+# An id from the ISO's casper/install-sources.yaml: ubuntu-desktop-minimal or ubuntu-desktop on the
+# desktop ISO, ubuntu-server or ubuntu-server-minimal on the live server one.
+vm_autoinstall_source: ubuntu-desktop-minimal
+vm_autoinstall_locale: en_US.UTF-8
+vm_autoinstall_keyboard: us
+vm_autoinstall_timezone: Asia/Ho_Chi_Minh
+vm_autoinstall_packages: [qemu-guest-agent]
+vm_autoinstall_timeout_min: 60
+vm_bios: ovmf
+vm_vga: virtio   # a desktop needs a real display; serial0 for a headless server

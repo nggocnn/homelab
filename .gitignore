@@ -33,3 +33,4 @@ infra/ansible/samba-password
 
 # VM user password, plaintext for sudo - generated locally, never committed.
 infra/ansible/vm-password
+infra/ansible/guacamole-password

@@ -1,0 +1,12 @@
+# Managed by Ansible (homelab/infra/ansible) - do not edit by hand
+# Replaces the ISO's menu: one entry, booted after a second, with `autoinstall` so the installer
+# runs /cdrom/autoinstall.yaml without asking first.
+set timeout=1
+
+loadfont unicode
+
+menuentry "Install Ubuntu (autoinstall)" {
+    set gfxpayload=keep
+    linux  /casper/vmlinuz autoinstall --- quiet splash
+    initrd /casper/initrd
+}

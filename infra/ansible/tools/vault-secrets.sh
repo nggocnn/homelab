@@ -10,7 +10,7 @@ set -eu
 cd "$(dirname "$0")/.."
 SECRETS="adguard-password.hash bastion-password.hash beszel-password blocked-sites grafana-password
 kuma-password pihole-password pulse-password samba-password telegram-bot-token telegram-chat-id
-vm-password netbird-setup-key"
+vm-password netbird-setup-key guacamole-password"
 for d in stacks/*/; do [ -f "${d}env" ] && SECRETS="$SECRETS ${d}env"; done
 
 plain=0

@@ -55,7 +55,11 @@ pve_lxc_templates:
   # - name: template.tar.zst
   #   src: <local_template_path>
 
-pve_isos: []
+pve_isos:
+  - name: ubuntu-26.04.1-desktop-amd64.iso
+    url: https://releases.ubuntu.com/26.04.1/ubuntu-26.04.1-desktop-amd64.iso
+    checksum: sha256:601e30fbf5d97759367c632e2c33630665039b7e2158fd068403da3ccf1bda1f
+    nodes: [pve-01]   # ubuntu-01's autoinstall; nothing boots it after the install
   # - name: ubuntu-24.04.4-live-server-amd64.iso
   #   url: https://releases.ubuntu.com/24.04.4/ubuntu-24.04.4-live-server-amd64.iso
   #   # src: <local_iso_path>

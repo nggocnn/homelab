@@ -43,6 +43,42 @@
   when: (compose_stack_src ~ '/' ~ item ~ '/env') is file
   no_log: true
 
+# Optional stacks/<name>/templates/**.j2, rendered beside compose.yaml without the .j2: config
+# a service reads from a file, built from the inventory. May hold secrets, so the stack
+# directory (0750 root) is what keeps other users out; the files stay readable to the containers.
+- name: Find the stacks' templates
+  ansible.builtin.find:
+    paths: "{{ compose_stack_src }}/{{ item }}/templates"
+    patterns: "*.j2"
+    recurse: true
+  loop: "{{ compose_stacks }}"
+  register: _templates
+  delegate_to: localhost
+  become: false
+
+- name: Create the template directories
+  ansible.builtin.file:
+    path: "{{ compose_stack_root }}/{{ item.0.item }}/{{ item.1.path | dirname | relpath(compose_stack_src ~ '/' ~ item.0.item ~ '/templates') }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ _templates.results | subelements('files') }}"
+  loop_control:
+    label: "{{ item.0.item }}/{{ item.1.path | basename }}"
+
+- name: Render the templates
+  ansible.builtin.template:
+    src: "{{ item.1.path }}"
+    dest: "{{ compose_stack_root }}/{{ item.0.item }}/{{ item.1.path | relpath(compose_stack_src ~ '/' ~ item.0.item ~ '/templates') | regex_replace('\\.j2$', '') }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ _templates.results | subelements('files') }}"
+  loop_control:
+    label: "{{ item.0.item }}/{{ item.1.path | basename }}"
+  no_log: true
+
 - name: Pull newer images
   ansible.builtin.command:
     cmd: docker compose pull --quiet

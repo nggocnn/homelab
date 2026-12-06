@@ -1,0 +1,29 @@
+---
+# ubuntu-01: Ubuntu Desktop 26.04 in a VM, installed unattended from the desktop ISO.
+# After 13-dns.yml: the VM is created with dns_vip. Then re-run 13, 20 and 21 for its DNS record and monitoring.
+# The ISO is in pve_isos (02-images.yml). The install takes about 15 minutes, then the VM boots from its disk.
+#
+#   ansible-playbook playbooks/33-desktop.yml
+#   ansible-playbook playbooks/33-desktop.yml -e apt_upgrade=true
+- name: Controller certificate
+  ansible.builtin.import_playbook: _ssh-cert.yml
+
+- name: Desktop VMs
+  hosts: desktop
+  gather_facts: false
+  roles:
+    - pve_vm
+
+- name: Desktop login and SSH
+  hosts: desktop
+  gather_facts: false
+  roles:
+    - guest_user
+    - apt_packages
+    - guest_ssh
+
+- name: Remote login over RDP
+  hosts: desktop
+  gather_facts: false
+  roles:
+    - gnome_rdp

@@ -12,6 +12,7 @@ autokuma_monitors:
   beszel: { type: http, name: Beszel, url: "http://{{ hostvars['beszel-01'].ansible_host }}:8090" }
   home-assistant: { type: http, name: Home Assistant, url: "http://{{ hostvars['docker-01'].ansible_host }}:8123/manifest.json" }
   esphome: { type: http, name: ESPHome, url: "http://{{ hostvars['docker-01'].ansible_host }}:6052" }
+  guacamole: { type: http, name: Guacamole, url: "http://{{ hostvars['docker-01'].ansible_host }}:8080/" }
   # The public name must answer with Access's login redirect. A 200 means Proxmox is open to the
   # internet without Access. The edge answers even with the tunnel down: that is the ready checks' job.
   tunnel-pve-access:

@@ -1,0 +1,10 @@
+---
+# GNOME Remote Desktop in headless mode: a GNOME session for gnome_rdp_user runs from boot with no
+# monitor, and RDP connects straight into it. Not system mode ("Remote Login"): that answers at
+# GDM and then hands off with an RDP server redirection, which guacd doesn't follow, so Guacamole
+# drops the connection right after login. GNOME 50 has no X11 session, so xrdp is out too.
+# The RDP credentials are separate from the account; both use vm-password.
+gnome_rdp_port: 3389
+gnome_rdp_user: "{{ ansible_user }}"
+gnome_rdp_password_file: "{{ vm_password_file }}"
+gnome_rdp_cert_days: 3650

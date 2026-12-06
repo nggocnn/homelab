@@ -20,6 +20,7 @@ pihole_extra_records:
   # Service names, so a bookmark survives the service moving to another host.
   - { ip: "{{ hostvars['docker-01'].ansible_host }}", name: "ha.{{ pve_domain }}" }       # Home Assistant :8123
   - { ip: "{{ hostvars['docker-01'].ansible_host }}", name: "esphome.{{ pve_domain }}" }  # ESPHome :6052
+  - { ip: "{{ hostvars['docker-01'].ansible_host }}", name: "guacamole.{{ pve_domain }}" }  # Guacamole :8080
 
 # --- keepalived ---------------------------------------------------------------
 # 150 / 100 / 50, from position in the group, so a fourth member needs no new var.
