@@ -15,4 +15,7 @@ pve_ha_max_relocate: 1   # relocations before giving up
 
 # Node affinity: the home node at this priority, the replica's one lower. Not strict, so with both
 # down the guest may start on any node; with replication only the target has a fresh disk.
+# HA allows only the highest-priority node that is up, so while the home node is up the guest can't
+# be migrated anywhere, not even to its replica. ha_failback: false on a guest gives both nodes this
+# priority minus one: it can be migrated between them and stays where it is after a failover.
 pve_ha_priority: 2
