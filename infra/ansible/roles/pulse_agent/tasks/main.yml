@@ -42,13 +42,20 @@
     path: "{{ pulse_agent_state_dir }}/token"
   register: _pulse_agent_token
 
+- name: Read the scopes it was minted with
+  ansible.builtin.slurp:
+    src: "{{ pulse_agent_state_dir }}/token.scopes"
+  register: _pulse_agent_scopes
+  failed_when: false
+
 - name: Mint the token
   ansible.builtin.import_tasks: token.yml
   vars:
     _api: http://127.0.0.1:{{ pulse_agent_server_port }}/api
   when:
     - not ansible_check_mode # the token is minted for real or not at all
-    - not _pulse_agent_token.stat.exists
+    - not _pulse_agent_token.stat.exists or
+      (_pulse_agent_scopes.content | default('') | b64decode | trim) != (pulse_agent_token_scopes | sort | join(','))
 
 - name: Install the unit
   ansible.builtin.template:
