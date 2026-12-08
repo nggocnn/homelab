@@ -57,4 +57,4 @@ guacamole_ssh_key_file: "{{ playbook_dir }}/../guacamole-ssh-key"
 # --- pulse ------------------------------------------------------------------
 # The server on pulse-01 and the agents on the nodes, released together. Pinned: neither updates
 # itself. Bump here and re-run 24-pulse.yml (release notes: github.com/rcourtman/Pulse/releases).
-pulse_version: "6.9.0"
+pulse_version: "6.10.0"
