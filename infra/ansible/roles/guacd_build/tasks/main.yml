@@ -1,0 +1,61 @@
+---
+# Before compose_stack: the patched source tree compose.yaml builds guacd from. A new release or
+# patch set rebuilds the tree and drops the image; otherwise nothing happens. `up` builds the
+# image whenever it is missing (dropped here, pruned, or a fresh host): ~15 min on docker-01.
+
+- name: Create the build directory
+  ansible.builtin.file:
+    path: "{{ guacd_build_dir }}/patches"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy the patches
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ guacd_build_dir }}/patches/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ guacd_build_patches }}"
+
+- name: Read the patches' checksums
+  ansible.builtin.stat:
+    path: "{{ guacd_build_dir }}/patches/{{ item }}"
+    checksum_algorithm: sha256
+  loop: "{{ guacd_build_patches }}"
+  register: _patches
+  check_mode: false
+
+# The stamp records the commit and the patches the tree was made from. A clean clone every time it
+# differs, so a patch is never applied on top of another version of itself.
+- name: Check out {{ guacd_build_version }} and apply the patches
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      want="$WANT"
+      [ "$(cat stamp 2>/dev/null)" = "$want" ] && exit 0
+      rm -rf src stamp
+      git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$VERSION" "$REPO" src
+      [ "$(git -C src rev-parse HEAD)" = "$COMMIT" ] || { echo "$VERSION is not $COMMIT" >&2; exit 1; }
+      for p in $PATCHES; do git -C src apply --verbose "../patches/$p"; done
+      echo "$want" > stamp
+      echo REBUILT
+    chdir: "{{ guacd_build_dir }}"
+  environment:
+    REPO: "{{ guacd_build_repo }}"
+    VERSION: "{{ guacd_build_version }}"
+    COMMIT: "{{ guacd_build_commit }}"
+    PATCHES: "{{ guacd_build_patches | join(' ') }}"
+    WANT: "{{ guacd_build_commit }} {{ _patches.results | map(attribute='stat.checksum') | join(' ') }}"
+  register: _tree
+  changed_when: "'REBUILT' in _tree.stdout"
+
+# Untagged, so compose_stack's `up` (next) builds it again from the new tree and recreates guacd.
+# The running container keeps the old image until then.
+- name: Drop the image built from the old tree
+  ansible.builtin.command:
+    cmd: docker image rm --force {{ guacd_build_image }}
+  changed_when: true   # --force exits 0 for a missing image too
+  when: _tree is changed

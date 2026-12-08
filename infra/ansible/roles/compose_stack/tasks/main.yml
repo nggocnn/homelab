@@ -81,9 +81,10 @@
     label: "{{ item.0.item }}/{{ item.1.path | basename }}"
   no_log: true
 
+# A service built here (guacd) has no registry to pull from.
 - name: Pull newer images
   ansible.builtin.command:
-    cmd: docker compose pull --quiet
+    cmd: docker compose pull --quiet --ignore-buildable
     chdir: "{{ compose_stack_root }}/{{ item }}"
   loop: "{{ compose_stacks }}"
   when: compose_pull | bool

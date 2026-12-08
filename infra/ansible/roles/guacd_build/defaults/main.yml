@@ -1,0 +1,17 @@
+---
+# guacd for stacks/guacamole, built on the Docker host from a guacamole-server release with
+# patches on top, because the release image lacks a fix we need. compose.yaml builds the image
+# from guacd_build_dir/src with the release's own Dockerfile.
+#
+# GUACAMOLE-2306 (files/GUACAMOLE-2306-rdpsnd-wave2.patch, upstream e474ca431e, only on main):
+# guacd 1.6.0 advertises RDPSND version 6 and has no SNDC_WAVE2 handler. gnome-remote-desktop
+# (the desktop VMs' RDP server) needs version 8, logs "Client protocol version (6) is too old.
+# Terminating protocol", and the session has no sound. Drop the patch, and this role, once a
+# release has it: set compose.yaml back to the guacamole/guacd image.
+guacd_build_repo: https://github.com/apache/guacamole-server.git
+guacd_build_version: 1.6.0
+guacd_build_commit: 1f664e08feae6e7d15d8146b78acab2e6fb470ae   # the 1.6.0 tag, checked after clone
+guacd_build_patches:
+  - GUACAMOLE-2306-rdpsnd-wave2.patch
+guacd_build_dir: "{{ compose_stack_root | default('/opt/stacks') }}/guacamole/guacd"
+guacd_build_image: homelab/guacd:1.6.0-patched   # the same as `image:` in compose.yaml

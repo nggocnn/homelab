@@ -13,6 +13,9 @@
   hosts: docker
   gather_facts: false
   roles:
+    # guacd's patched source tree, which stacks/guacamole builds its image from.
+    - role: guacd_build
+      when: "'guacamole' in compose_stacks | default([])"
     - role: compose_stack
       when: compose_stacks | default([]) | length > 0
     # The login and desktop connections Ansible owns in Guacamole's database.
