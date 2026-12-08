@@ -143,7 +143,7 @@
 - name: Report a newer release
   ansible.builtin.debug:
     msg: >-
-      Pulse {{ _pulse_running.json.latestVersion }} is out ({{ pulse_version }} installed). Read
+      Pulse {{ _pulse_running.json.latestVersion }} is out ({{ _pulse_running.json.version }} running). Read
       https://github.com/rcourtman/Pulse/releases, then set pulse_version in group_vars/all.yml
       and re-run 24-pulse.yml.
   when: _pulse_running.json.updateAvailable | default(false) | bool
