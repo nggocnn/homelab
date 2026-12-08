@@ -14,6 +14,8 @@ pulse_agent_url: "http://{{ hostvars[pulse_agent_server].ansible_host }}:{{ puls
 pulse_agent_api_user: admin
 pulse_agent_api_password_file: "{{ playbook_dir }}/../pulse-password"
 
-# One token per host: report and read its own config, nothing else.
+# One token per host: report and read its own config, nothing else - plus the Docker reports
+# where pulse_agent_docker is on (without it the server answers 403 missing_scope docker:report).
+# A change of scopes mints a new token (tasks/main.yml compares token.scopes).
 pulse_agent_token_name: "agent-{{ inventory_hostname }}"
-pulse_agent_token_scopes: ["agent:report", "agent:config:read"]
+pulse_agent_token_scopes: "{{ ['agent:report', 'agent:config:read'] + (['docker:report'] if pulse_agent_docker | bool else []) }}"

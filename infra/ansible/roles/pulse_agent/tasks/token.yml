@@ -1,6 +1,7 @@
 ---
 # On the server, as its admin. The secret is shown once, at creation: without the token file
-# there is nothing to recover, so an orphaned token is revoked and a fresh one minted.
+# there is nothing to recover, so an orphaned token is revoked and a fresh one minted. The same
+# when the scopes changed (tasks/main.yml): the old token is revoked and replaced.
 
 - name: Read the password
   ansible.builtin.set_fact:
@@ -56,3 +57,11 @@
     mode: "0600"
   no_log: true
   notify: restart pulse-agent
+
+- name: Record the scopes
+  ansible.builtin.copy:
+    content: "{{ pulse_agent_token_scopes | sort | join(',') }}\n"
+    dest: "{{ pulse_agent_state_dir }}/token.scopes"
+    owner: root
+    group: root
+    mode: "0600"

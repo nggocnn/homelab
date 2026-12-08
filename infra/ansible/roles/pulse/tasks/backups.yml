@@ -38,14 +38,20 @@
   check_mode: false
 
 # /vms for VM.Backup on every guest; each backup storage for Datastore.AllocateSpace.
-- name: Grant {{ pulse_pve_backup_role }}
+# PVEAuditor again on the same paths: an ACL on a path replaces what the user inherits from
+# above it, so PulseBackupRead alone on /vms took VM.Audit away from every VM outside a pool
+# (ubuntu-01 and ubuntu-02 were missing from Pulse; pool members inherit through /pool/<name>).
+# Roles on the same path add up.
+- name: Grant {{ pulse_pve_backup_role }} and PVEAuditor
   ansible.builtin.command:
-    cmd: pveum acl modify {{ item }} --user {{ pulse_pve_user }} --role {{ pulse_pve_backup_role }}
-  loop: "{{ ['/vms'] + pulse_pve_backup_storages | map('regex_replace', '^', '/storage/') | list }}"
+    cmd: pveum acl modify {{ item.0 }} --user {{ pulse_pve_user }} --role {{ item.1 }}
+  loop: "{{ (['/vms'] + pulse_pve_backup_storages | map('regex_replace', '^', '/storage/') | list) | product([pulse_pve_backup_role, 'PVEAuditor']) | list }}"
+  loop_control:
+    label: "{{ item.0 }} {{ item.1 }}"
   when: >-
     _pve_acl.stdout | from_json
     | selectattr('ugid', 'equalto', pulse_pve_user)
-    | selectattr('roleid', 'equalto', pulse_pve_backup_role)
-    | selectattr('path', 'equalto', item)
+    | selectattr('roleid', 'equalto', item.1)
+    | selectattr('path', 'equalto', item.0)
     | list | length == 0
   changed_when: true
