@@ -12,8 +12,21 @@
 # Pinned; update guacd and guacamole together, then: ansible-playbook playbooks/31-stacks.yml -e compose_pull=true
 # A Guacamole upgrade may need the release's SQL upgrade script run against ./postgres first.
 services:
+  # Not the guacamole/guacd image: 1.6.0 plus the RDP sound fix, built here from ./guacd/src, which
+  # the guacd_build role checks out and patches (its defaults say why, and when to drop it).
+  # A guacd upgrade is guacd_build_version there, and both tags here.
   guacd:
-    image: guacamole/guacd:1.6.0
+    image: homelab/guacd:1.6.0-patched   # guacd_build_image
+    build:
+      context: ./guacd/src
+      # The Dockerfile builds the newest tag of each library unless told otherwise, and newer ones
+      # break it (libwebsockets 5.1.0 fails to configure). These are what guacamole/guacd:1.6.0 ships.
+      args:
+        WITH_FREERDP: "2.11.7"
+        WITH_LIBSSH2: libssh2-1.11.1
+        WITH_LIBTELNET: "0.23"
+        WITH_LIBVNCCLIENT: LibVNCServer-0.9.15
+        WITH_LIBWEBSOCKETS: v4.3.5
     container_name: guacd
     restart: unless-stopped
 
