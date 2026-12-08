@@ -82,6 +82,7 @@
           --cpu {{ vm_cpu }}
           --cores {{ vm_cores }}
           --memory {{ vm_memory_mb }}
+          --balloon {{ vm_balloon_mb }}
           --scsihw virtio-scsi-single
           --scsi0 {{ vm_storage }}:{{ vm_disk_gb }},discard=on,iothread=1,ssd=1
           --ide2 {{ _iso_volume }},media=cdrom
@@ -91,7 +92,7 @@
           --net0 virtio={{ vm_hwaddr }},bridge={{ vm_bridge }}
           --agent enabled=1
           {% if vm_pool %}--pool {{ vm_pool }}{% endif %}
-          --onboot 1
+          --onboot {{ vm_onboot | bool | int }}
       register: _create
 
     - name: Start the installer
@@ -106,6 +107,7 @@
       retries: "{{ vm_autoinstall_timeout_min * 2 }}"
       delay: 30
       changed_when: false
+      when: not ansible_check_mode # nothing was created to wait for; it would poll the full timeout
 
     - name: Detach the ISO and boot from the disk
       ansible.builtin.command:

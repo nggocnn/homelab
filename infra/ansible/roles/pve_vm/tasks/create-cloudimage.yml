@@ -72,6 +72,7 @@
           --cpu {{ vm_cpu }}
           --cores {{ vm_cores }}
           --memory {{ vm_memory_mb }}
+          --balloon {{ vm_balloon_mb }}
           --scsihw virtio-scsi-single
           --scsi0 {{ vm_storage }}:0,import-from={{ vm_image }},discard=on,iothread=1,ssd=1
           --ide2 {{ vm_storage }}:cloudinit
@@ -88,7 +89,7 @@
           --ciupgrade 1
           --cicustom vendor={{ vm_snippet_storage }}:snippets/{{ vm_snippet }}
           {% if vm_pool %}--pool {{ vm_pool }}{% endif %}
-          --onboot 1
+          --onboot {{ vm_onboot | bool | int }}
       register: _create
 
     - name: Grow the disk to {{ vm_disk_gb }} GB

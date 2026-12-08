@@ -6,10 +6,10 @@
       'type': 'notification', 'name': 'Telegram', 'active': true, 'is_default': true,
       'config': {'type': 'telegram', 'telegramBotToken': _telegram_token, 'telegramChatID': telegram_chat_id, 'applyExisting': false}}}) -%}
 
-{#- A ping per host, under a group per inventory group. -#}
+{#- A ping per host, under a group per inventory group. Not a VM that is often off (vm_always_on false). -#}
 {%- for id, g in autokuma_ping_groups.items() -%}
 {%-   set _ = m.update({id: {'type': 'group', 'name': g.name}}) -%}
-{%-   for h in groups[g.hosts] -%}
+{%-   for h in groups[g.hosts] if hostvars[h].vm_always_on | default(true) | bool -%}
 {%-     set _ = m.update({'ping-' ~ h: {'type': 'ping', 'name': h, 'hostname': hostvars[h].ansible_host, 'parent_name': id}}) -%}
 {%-   endfor -%}
 {%- endfor -%}

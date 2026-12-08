@@ -13,6 +13,19 @@
 - name: Bastion node host key
   ansible.builtin.import_playbook: _pct-remote.yml
 
+# Before the bastion, which authorises its public half.
+- name: Guacamole's key
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Generate {{ guacamole_ssh_key_file | basename }}
+      community.crypto.openssh_keypair:
+        path: "{{ guacamole_ssh_key_file }}"
+        type: ed25519
+        comment: guacamole@{{ groups['docker'][0] }}
+        mode: "0600"
+        regenerate: never
+
 - name: Bastion
   hosts: bastion
   gather_facts: false

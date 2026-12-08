@@ -59,6 +59,22 @@
       loop_control:
         label: "{{ item.vmid }} {{ item.name }}"
 
+    # The node-affinity rules 32-ha.yml wrote. Not every Proxmox version drops a destroyed guest
+    # from its rules, and a rule left with no resources only fails the next 32-ha.yml run.
+    - name: List the HA rules
+      ansible.builtin.command:
+        cmd: pvesh get /cluster/ha/rules --output-format json
+      register: _ha_rules
+      changed_when: false
+      check_mode: false
+
+    - name: Delete the HA rules Ansible made
+      ansible.builtin.command:
+        cmd: pvesh delete /cluster/ha/rules/{{ item | quote }}
+      loop: >-
+        {{ _ha_rules.stdout | from_json | selectattr('comment', 'defined')
+           | selectattr('comment', 'search', '[(]Ansible[)]$') | map(attribute='rule') | list }}
+
     - name: List the pools
       ansible.builtin.command:
         cmd: pvesh get /pools --output-format json
@@ -173,6 +189,7 @@
         - /etc/alloy
         - /etc/apt/sources.list.d/grafana.list
         - /usr/share/keyrings/grafana.asc
+        - /var/tmp/vm-autoinstall   # pve_vm's ISO build directory
 
     - name: Reload systemd
       ansible.builtin.systemd_service:
@@ -213,4 +230,4 @@
       ansible.builtin.known_hosts:
         name: "{{ hostvars[item].ansible_host }}"
         state: absent
-      loop: "{{ groups['lxc'] + groups['vm'] + groups['haos'] }}"
+      loop: "{{ groups['lxc'] + groups['vm'] }}"

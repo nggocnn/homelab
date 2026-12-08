@@ -1,0 +1,28 @@
+---
+# For plays that log in to a VM. One with vm_always_on: false is often off: the play ends for it
+# with a note instead of failing on an unreachable host. Start it and re-run to reach it.
+#
+#   pre_tasks:
+#     - ansible.builtin.include_role: { name: pve_vm, tasks_from: online }
+
+- name: Read the power state of {{ inventory_hostname }}
+  ansible.builtin.command:
+    cmd: pvesh get /cluster/resources --type vm --output-format json
+  delegate_to: "{{ vm_node }}"
+  register: _vm_power
+  changed_when: false
+  check_mode: false
+  when: not vm_always_on | bool
+
+- name: Note that {{ inventory_hostname }} is off
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} is {{ _state }}, skipped. Start it (qm start {{ vm_vmid }}) and re-run to reach it."
+  vars:
+    _state: "{{ (_vm_power.stdout | from_json | selectattr('vmid', 'equalto', vm_vmid | int) | first | default({'status': 'missing'})).status }}"
+  when: not vm_always_on | bool and _state != 'running'
+
+- name: Skip {{ inventory_hostname }} while it is off
+  ansible.builtin.meta: end_host
+  vars:
+    _state: "{{ (_vm_power.stdout | from_json | selectattr('vmid', 'equalto', vm_vmid | int) | first | default({'status': 'missing'})).status }}"
+  when: not vm_always_on | bool and _state != 'running'

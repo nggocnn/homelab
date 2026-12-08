@@ -35,6 +35,15 @@
 # --- headless session -------------------------------------------------------------
 # The shipped unit runs gdm-new-session as a dynamic user in the gdm group, and on 26.04 GDM
 # closes the D-Bus connection on it ("Failed: The connection is closed", exit 70). As root it starts.
+# A fresh install has no drop-in directory (ubuntu-02's first run failed on it).
+- name: Create the drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/gnome-headless-session@.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Run the headless session helper as root
   ansible.builtin.copy:
     dest: /etc/systemd/system/gnome-headless-session@.service.d/10-root.conf

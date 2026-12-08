@@ -2,6 +2,15 @@
 # After compose_stack: the database exists and the schema is in. A desktop VM removed from the
 # inventory keeps its connection; delete it as admin.
 
+- name: Assert Guacamole's SSH key exists
+  ansible.builtin.stat:
+    path: "{{ guacamole_ssh_key_file }}"
+  delegate_to: localhost
+  become: false
+  register: _guac_key
+  failed_when: guacamole_ssh_hosts | length > 0 and not _guac_key.stat.exists
+  check_mode: false
+
 - name: Wait for the database
   ansible.builtin.command:
     cmd: docker exec {{ guacamole_db_container }} pg_isready -U {{ guacamole_db_user }} -d {{ guacamole_db_name }}
@@ -13,7 +22,7 @@
   check_mode: false
 
 # Through stdin, so the passwords never land in a file on the VM.
-- name: Upsert {{ guacamole_user }} and the desktop connections
+- name: Upsert {{ guacamole_user }} and its RDP and SSH connections
   ansible.builtin.command:
     argv:
       - docker
