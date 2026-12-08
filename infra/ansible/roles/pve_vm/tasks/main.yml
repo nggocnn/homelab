@@ -26,6 +26,35 @@
 - name: Create {{ inventory_hostname }} ({{ vm_install }})
   ansible.builtin.include_tasks: create-{{ vm_install }}.yml
 
+# --- size ---------------------------------------------------------------------
+# Create-only above, but memory, the balloon floor and start-at-boot follow the inventory. On a
+# running VM a memory change stays pending until it is next stopped and started (no hotplug).
+# The config read includes pending values, so a pending change isn't made again.
+- name: Size of {{ inventory_hostname }}
+  when: _vm | length > 0 or not ansible_check_mode
+  delegate_to: "{{ _vm.node | default(vm_node) }}"
+  vars:
+    _node: "{{ _vm.node | default(vm_node) }}"
+  block:
+    - name: Read the VM config
+      ansible.builtin.command:
+        cmd: pvesh get /nodes/{{ _node }}/qemu/{{ vm_vmid }}/config --output-format json
+      register: _vm_config
+      changed_when: false
+      check_mode: false
+
+    - name: Set memory {{ vm_memory_mb }}, balloon {{ vm_balloon_mb }}, onboot {{ vm_onboot | bool | int }}
+      ansible.builtin.command:
+        cmd: >-
+          qm set {{ vm_vmid }} --memory {{ vm_memory_mb }} --balloon {{ vm_balloon_mb }}
+          --onboot {{ vm_onboot | bool | int }}
+      vars:
+        _c: "{{ _vm_config.stdout | from_json }}"
+      when: >-
+        (_c.memory | int != vm_memory_mb | int) or
+        (_c.balloon | default(_c.memory) | int != vm_balloon_mb | int) or
+        (_c.onboot | default(0) | int != vm_onboot | bool | int)
+
 # host_key_checking is on, so later plays need the key. Read through the guest agent, not over the wire.
 - name: Trust the SSH host key of {{ inventory_hostname }}
   when: _create is changed or _vm.status | default('') == 'running'

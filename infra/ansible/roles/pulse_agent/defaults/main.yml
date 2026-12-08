@@ -2,6 +2,11 @@
 pulse_agent_version: "{{ pulse_version }}"   # the server's, from group_vars/all.yml
 pulse_agent_state_dir: /var/lib/pulse-agent
 
+# smartctl and the sensors: real hardware on the nodes only, nothing to read inside a VM.
+pulse_agent_hardware: "{{ inventory_hostname in groups['pve'] }}"
+# Report the Docker containers (the agent runs as root, so it reaches the socket).
+pulse_agent_docker: false
+
 # The server reported to, and the login that mints this host's token there.
 pulse_agent_server: "{{ groups['pulse'][0] }}"
 pulse_agent_server_port: 7655

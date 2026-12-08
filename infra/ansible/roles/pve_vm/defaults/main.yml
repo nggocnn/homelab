@@ -16,11 +16,19 @@ vm_storage: local-zfs   # ZFS root (answer.toml); replication needs ZFS on both 
 vm_disk_gb: 16
 vm_cores: 2
 vm_memory_mb: 2048
+# The balloon's floor: Proxmox reclaims memory down to this when the node runs short. = vm_memory_mb: none.
+vm_balloon_mb: "{{ vm_memory_mb }}"
 vm_cpu: x86-64-v2-AES
 vm_bridge: vmbr0
 vm_gateway: "{{ pve_gateway }}"
 vm_nameserver: "{{ pve_gateway }}"
 vm_pool: ""
+
+# false: a VM that is often powered off. It doesn't start with its node, Uptime Kuma doesn't ping
+# it and Beszel doesn't alert when it is down, and plays that log in to it skip it while it is off
+# (tasks/online.yml). Not for a replicated VM: HA would start it again.
+vm_always_on: true
+vm_onboot: "{{ vm_always_on }}"
 
 # cloud-init: the login user and its keys, and a full upgrade on first boot.
 vm_user: "{{ ansible_user }}"

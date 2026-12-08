@@ -3,10 +3,12 @@
 vm_pool: container-platform
 vm_cores: 4
 vm_memory_mb: 10240   # fits pve-03 (15.5 GB) beside its own guests, so HA can fail it over there
+vm_balloon_mb: 8192
 vm_disk_gb: 64
 
 # --- monitoring ---------------------------------------------------------------
 beszel_agent_docker: true   # per-container stats in Beszel
+pulse_agent_docker: true    # and in Pulse
 
 # --- guacamole ----------------------------------------------------------------
 # stacks/guacamole: nggocnn and one RDP connection per desktop VM (gnome_rdp on it), upserted into
@@ -18,3 +20,6 @@ guacamole_admin_user: admin
 guacamole_admin_password_file: "{{ inventory_dir }}/../guacamole-admin-password"   # plaintext, gitignored
 guacamole_db_password_file: "{{ inventory_dir }}/../guacamole-db-password"         # plaintext, gitignored
 guacamole_rdp_hosts: "{{ groups['desktop'] | default([]) }}"
+# And one SSH connection per host here, as guacamole_ssh_user with guacamole_ssh_key_file.
+guacamole_ssh_hosts: "{{ groups['bastion'] | default([]) }}"
+guacamole_ssh_user: nggocnn

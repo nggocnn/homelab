@@ -1,6 +1,8 @@
 ---
 # pulse-01: Pulse, reading the cluster through the Proxmox API with a read-only token, and
 # an agent on each node for what the API lacks: temperatures, SMART, the host's own metrics.
+# An agent on each VM too, for what the guest sees from inside: its own CPU, memory, disks,
+# and on docker-01 the containers. A VM that is off (vm_always_on false) gets it once it runs.
 # A trial beside Beszel and Uptime Kuma - no notifications, so nothing alerts twice.
 #
 #   (umask 077; read -rsp 'Pulse password: ' p && printf '%s' "$p" > pulse-password; unset p)
@@ -24,5 +26,16 @@
 - name: Pulse agents
   hosts: pve
   gather_facts: false
+  roles:
+    - pulse_agent
+
+- name: Pulse agents on the VMs
+  hosts: vm
+  gather_facts: false
+  pre_tasks:
+    - name: Skip it while it is off (vm_always_on false)
+      ansible.builtin.include_role:
+        name: pve_vm
+        tasks_from: online
   roles:
     - pulse_agent
