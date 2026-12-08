@@ -1,5 +1,6 @@
 ---
-# ubuntu-01: Ubuntu Desktop 26.04 in a VM, installed unattended from the desktop ISO.
+# ubuntu-01 and ubuntu-02: Ubuntu Desktop 26.04 in a VM, installed unattended from the desktop ISO.
+# ubuntu-02 is often off (vm_always_on: false): created and sized while off, configured once it runs.
 # After 13-dns.yml: the VM is created with dns_vip. Then re-run 13, 20 and 21 for its DNS record and monitoring.
 # The ISO is in pve_isos (02-images.yml). The install takes about 15 minutes, then the VM boots from its disk.
 #
@@ -17,6 +18,11 @@
 - name: Desktop login and SSH
   hosts: desktop
   gather_facts: false
+  pre_tasks:
+    - name: Skip it while it is off (vm_always_on false)
+      ansible.builtin.include_role:
+        name: pve_vm
+        tasks_from: online
   roles:
     - guest_user
     - apt_packages
@@ -25,5 +31,10 @@
 - name: Remote login over RDP
   hosts: desktop
   gather_facts: false
+  pre_tasks:
+    - name: Skip it while it is off (vm_always_on false)
+      ansible.builtin.include_role:
+        name: pve_vm
+        tasks_from: online
   roles:
     - gnome_rdp

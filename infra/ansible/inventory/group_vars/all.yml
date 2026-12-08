@@ -49,6 +49,11 @@ ssh_certs:
 # Public keys refused everywhere, whatever certificate they carry. Then re-run the host's playbook.
 ssh_revoked_keys: []
 
+# Guacamole's key for its SSH connection to bastion-01. A plain key, not a certificate: guacd's
+# libssh2 can't present one. 12-bastion.yml generates it (gitignored) and authorises it from
+# docker-01 only; 31-stacks.yml puts the private half in Guacamole's database.
+guacamole_ssh_key_file: "{{ playbook_dir }}/../guacamole-ssh-key"
+
 # --- pulse ------------------------------------------------------------------
 # The server on pulse-01 and the agents on the nodes, released together. Pinned: neither updates
 # itself. Bump here and re-run 24-pulse.yml (release notes: github.com/rcourtman/Pulse/releases).

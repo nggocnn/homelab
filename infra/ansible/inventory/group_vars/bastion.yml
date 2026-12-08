@@ -16,3 +16,7 @@ ssh_principal: bastion
 # log in with a certificate, or a static key listed here (a phone); the console uses the password.
 bastion_authorized_keys:
   - "{{ ssh_user_ca_line }}"
+  # Guacamole's shell, from docker-01's address only (guacd's bridge network is NATed to it).
+  - >-
+    from="{{ hostvars[groups['docker'][0]].ansible_host }}",no-agent-forwarding,no-port-forwarding,no-X11-forwarding
+    {{ lookup('ansible.builtin.file', guacamole_ssh_key_file ~ '.pub') }}

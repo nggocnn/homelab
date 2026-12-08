@@ -23,20 +23,14 @@ SELECT e.entity_id, u.user_id, 'READ'
 FROM guacamole_entity e JOIN guacamole_user u ON u.entity_id = e.entity_id
 WHERE e.name = {{ q(guacamole_user) }} AND e.type = 'USER'
 ON CONFLICT DO NOTHING;
-{% for h in guacamole_rdp_hosts %}
-{%   set _params = guacamole_rdp_parameters | combine({
-       'hostname': hostvars[h].ansible_host,
-       'username': hostvars[h].ansible_user,
-       'password': lookup('ansible.builtin.file', vm_password_file),
-     }) %}
-
--- {{ h }}: RDP at the top level, its parameters exactly as below, readable by {{ guacamole_user }}.
+{% macro connection(h, proto, _params) %}
+-- {{ h }}: {{ proto | upper }} at the top level, its parameters exactly as below, readable by {{ guacamole_user }}.
 INSERT INTO guacamole_connection (connection_name, protocol)
-SELECT {{ q(h) }}, 'rdp'
+SELECT {{ q(h) }}, {{ q(proto) }}
 WHERE NOT EXISTS (SELECT 1 FROM guacamole_connection WHERE connection_name = {{ q(h) }} AND parent_id IS NULL);
 
-UPDATE guacamole_connection SET protocol = 'rdp'
-WHERE connection_name = {{ q(h) }} AND parent_id IS NULL AND protocol <> 'rdp';
+UPDATE guacamole_connection SET protocol = {{ q(proto) }}
+WHERE connection_name = {{ q(h) }} AND parent_id IS NULL AND protocol <> {{ q(proto) }};
 
 INSERT INTO guacamole_connection_parameter (connection_id, parameter_name, parameter_value)
 SELECT c.connection_id, p.name, p.value
@@ -57,4 +51,18 @@ FROM guacamole_entity e, guacamole_connection c
 WHERE e.name = {{ q(guacamole_user) }} AND e.type = 'USER'
   AND c.connection_name = {{ q(h) }} AND c.parent_id IS NULL
 ON CONFLICT DO NOTHING;
+{% endmacro %}
+{% for h in guacamole_rdp_hosts %}
+{{ connection(h, 'rdp', guacamole_rdp_parameters | combine({
+     'hostname': hostvars[h].ansible_host,
+     'username': hostvars[h].ansible_user,
+     'password': lookup('ansible.builtin.file', vm_password_file),
+   })) }}
+{% endfor %}
+{% for h in guacamole_ssh_hosts | default([]) %}
+{{ connection(h, 'ssh', guacamole_ssh_parameters | combine({
+     'hostname': hostvars[h].ansible_host,
+     'username': guacamole_ssh_user,
+     'private-key': lookup('ansible.builtin.file', guacamole_ssh_key_file) ~ '\n',
+   })) }}
 {% endfor %}

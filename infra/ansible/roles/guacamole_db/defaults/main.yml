@@ -13,3 +13,9 @@ guacamole_rdp_parameters:
   ignore-cert: "true"        # gnome_rdp's certificate is self-signed
   resize-method: display-update
   enable-audio-input: "false"
+
+# One SSH connection per guacamole_ssh_hosts entry (the bastion), with Guacamole's own key.
+guacamole_ssh_parameters:
+  port: "22"
+  color-scheme: gray-black
+  font-size: "11"

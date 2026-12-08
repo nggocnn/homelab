@@ -94,6 +94,17 @@
   register: _alerts
   check_mode: false
 
+# A VM that is often off (vm_always_on false) gets every alert but Status: off is not down.
+- name: Pick the systems that are allowed to be off
+  ansible.builtin.set_fact:
+    _beszel_offline_ok: >-
+      {%- set out = [] -%}
+      {%- for h in beszel_systems if not (hostvars[h].vm_always_on | default(true) | bool) -%}
+      {%-   set _ = out.append(h) -%}
+      {%- endfor -%}
+      {{ out }}
+    _beszel_system_names: "{{ dict(_systems.json['items'] | map(attribute='id') | zip(_systems.json['items'] | map(attribute='name'))) }}"
+
 - name: Create alerts
   ansible.builtin.uri:
     url: "{{ _api }}/collections/alerts/records"
@@ -106,7 +117,9 @@
     label: "{{ item.0.name }} {{ item.1.name }}"
   vars:
     _match: "{{ _alerts.json['items'] | selectattr('system', 'eq', item.0.id) | selectattr('name', 'eq', item.1.name) | list }}"
-  when: _match | length == 0
+  when:
+    - _match | length == 0
+    - not (item.1.name == 'Status' and item.0.name in _beszel_offline_ok)
   changed_when: true
 
 - name: Update alerts
@@ -126,7 +139,7 @@
     (_match[0].value | float != item.1.value | float or _match[0].min | int != item.1.min | int)
   changed_when: true
 
-- name: Delete alerts not in beszel_alerts
+- name: Delete alerts not in beszel_alerts, and Status where off is allowed
   ansible.builtin.uri:
     url: "{{ _api }}/collections/alerts/records/{{ item.id }}"
     method: DELETE
@@ -135,5 +148,7 @@
   loop: "{{ _alerts.json['items'] }}"
   loop_control:
     label: "{{ item.name }}"
-  when: item.name not in beszel_alerts | map(attribute='name')
+  when: >-
+    item.name not in beszel_alerts | map(attribute='name') or
+    (item.name == 'Status' and _beszel_system_names[item.system] | default('') in _beszel_offline_ok)
   changed_when: true

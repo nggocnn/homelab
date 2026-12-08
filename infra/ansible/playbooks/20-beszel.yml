@@ -21,5 +21,11 @@
 - name: Beszel agents
   hosts: pve:vm
   gather_facts: false
+  pre_tasks:
+    - name: Skip a VM while it is off (vm_always_on false)
+      ansible.builtin.include_role:
+        name: pve_vm
+        tasks_from: online
+      when: inventory_hostname in groups['vm']
   roles:
     - beszel_agent
