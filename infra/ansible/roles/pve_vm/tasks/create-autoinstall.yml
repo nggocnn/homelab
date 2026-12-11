@@ -10,14 +10,7 @@
     _build: "{{ vm_iso_build_dir }}/{{ vm_vmid }}"
     _iso_volume: "{{ vm_iso.split(':')[0] }}:iso/{{ inventory_hostname }}-autoinstall.iso"
     _vm_password: "{{ lookup('ansible.builtin.file', vm_password_file, errors='ignore') | default('', true) }}"
-    # NetworkManager renders it: the desktop has no networkd, and the server ISO is fine with either.
-    _vm_netplan: |
-      {{ {'network': {'version': 2, 'renderer': 'NetworkManager', 'ethernets': {'lan0': {
-          'match': {'macaddress': vm_hwaddr | lower},
-          'dhcp4': false,
-          'addresses': [vm_ip ~ '/' ~ vm_prefix],
-          'routes': [{'to': 'default', 'via': vm_gateway}],
-          'nameservers': {'addresses': [vm_nameserver], 'search': [pve_domain]}}}}} | to_nice_yaml(indent=2) }}
+    _vm_netplan: "{{ vm_netplan_static }}"
   block:
     - name: Assert the VM password exists
       ansible.builtin.assert:

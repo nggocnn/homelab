@@ -7,7 +7,8 @@ vm_prefix: "{{ pve_subnet_cidr.split('/')[1] }}"
 # Proxmox OUI + VMID, so a rebuilt VM keeps its MAC.
 vm_hwaddr: "{{ 'BC:24:11:00:%02X:%02X' | format(vm_vmid | int // 256, vm_vmid | int % 256) }}"
 
-# How the VM is built: cloudimage (vm_image + cloud-init) or autoinstall (vm_iso + an answer file).
+# How the VM is built: cloudimage (vm_image + cloud-init), autoinstall (vm_iso + an answer file)
+# or clone (a full copy of vm_clone_from, given its own identity).
 vm_install: cloudimage
 
 # A pve_cloud_images entry, imported as the boot disk and grown to vm_disk_gb.
@@ -54,3 +55,20 @@ vm_autoinstall_packages: [qemu-guest-agent]
 vm_autoinstall_timeout_min: 60
 vm_bios: ovmf
 vm_vga: virtio   # a desktop needs a real display; serial0 for a headless server
+
+# The static address the autoinstall and clone paths write to /etc/netplan/90-static.yaml.
+# NetworkManager renders it: the desktop has no networkd, and the server ISO is fine with either.
+vm_netplan_static: |
+  {{ {'network': {'version': 2, 'renderer': 'NetworkManager', 'ethernets': {'lan0': {
+      'match': {'macaddress': vm_hwaddr | lower},
+      'dhcp4': false,
+      'addresses': [vm_ip ~ '/' ~ vm_prefix],
+      'routes': [{'to': 'default', 'via': vm_gateway}],
+      'nameservers': {'addresses': [vm_nameserver], 'search': [pve_domain]}}}}} | to_nice_yaml(indent=2) }}
+
+# --- clone ------------------------------------------------------------------------
+# An inventory host whose VM is copied, stopped, on whatever node it is on. Its disks, firmware and
+# packages come along; the hostname, address, MAC, machine-id, SSH host keys and the gnome_rdp
+# certificate are made new before the clone's link comes up.
+vm_clone_from: ""
+vm_clone_rdp_cert_days: 3650
