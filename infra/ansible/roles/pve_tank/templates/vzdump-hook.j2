@@ -1,9 +1,10 @@
 #!/bin/sh
 # Managed by Ansible (homelab/infra/ansible) - do not edit by hand
 #
-# vzdump hook for the {{ pve_backup_job.id }} job. Pulse's guest-agent reads can collide with
-# the agent's filesystem freeze during a snapshot backup and leave the VM frozen (Pulse docs,
-# VM_DISK_MONITORING.md "Backup safety"), so Pulse is stopped for the length of the job.
+# vzdump hook for the backup jobs ({{ pve_backup_jobs | map(attribute='id') | join(', ') }}). Pulse's
+# guest-agent reads can collide with the agent's filesystem freeze during a snapshot backup and
+# leave the VM frozen (Pulse docs, VM_DISK_MONITORING.md "Backup safety"), so Pulse is stopped
+# for the length of each job.
 # Started again only if this hook stopped it. A failure here never fails the backup.
 {% if pve_backup_pause_pulse | bool %}
 ct={{ hostvars[groups['pulse'][0]].ansible_host.split('.')[-1] }}

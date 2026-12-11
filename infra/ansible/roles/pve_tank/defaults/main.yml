@@ -10,7 +10,7 @@ pve_tank_force_import: false
 # Datasets in place of partitions: they share the pool's free space, and a size is a
 # quota changed with zfs set rather than a boundary fixed at creation.
 pve_tank_datasets:
-  backup: { quota: 200G }   # vzdump, ~2 weeks of the daily job with room
+  backup: { quota: 300G }   # vzdump: ~80G of containers, ~3 runs of the VMs at ~60G, room
   nas: {}                   # bind-mounted into nas-01, the rest of the disk
 
 # --- backups ------------------------------------------------------------------
@@ -19,16 +19,33 @@ pve_tank_datasets:
 # rather than fill a root filesystem.
 pve_backup_storage: backup
 
-# One job for every guest. Retention lives on the job, not the storage.
-pve_backup_job:
-  id: daily
-  schedule: "03:00"
+# The VMs, as a comma-separated VMID list (VMID = last octet of ansible_host).
+pve_backup_vmids: "{{ groups['vm'] | default([]) | map('extract', hostvars, 'ansible_host') | map('split', '.') | map('last') | join(',') }}"
+
+# Retention lives on the job, not the storage. Two jobs, because one VM run is ~60G and the
+# containers together are ~5G: the 7d/4w/3m history that fits the containers would need
+# ~700G for the VMs, and on 2026-12-11 it filled the 200G quota and the run failed.
+#   daily     every guest but the VMs, so a new container is backed up without a change here
+#   daily-vm  the VMs, two days and one week back; after `daily`, which takes ~15 min
+# A key with an empty value is left out; a job with nothing to select is skipped.
+pve_backup_jobs:
+  - id: daily
+    schedule: "03:00"
+    all: 1
+    exclude: "{{ pve_backup_vmids }}"
+    prune-backups: keep-daily=7,keep-weekly=4,keep-monthly=3
+  - id: daily-vm
+    schedule: "03:30"
+    vmid: "{{ pve_backup_vmids }}"
+    prune-backups: keep-daily=2,keep-weekly=1
+
+# Merged into each job.
+pve_backup_job_defaults:
   mode: snapshot
   compress: zstd
-  prune-backups: keep-daily=7,keep-weekly=4,keep-monthly=3
   notes-template: "{% raw %}{{guestname}}{% endraw %}"
 
 # Pulse's guest-agent reads can collide with the agent's filesystem freeze during a
 # snapshot backup and leave the VM frozen (Pulse docs, VM_DISK_MONITORING.md "Backup
-# safety"). The job's hook stops Pulse for the length of the job.
+# safety"). Each job's hook stops Pulse for the length of that job.
 pve_backup_pause_pulse: "{{ groups['pulse'] | default([]) | length > 0 }}"
