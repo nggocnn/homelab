@@ -1,6 +1,6 @@
 ---
-# ubuntu-01 and ubuntu-02: Ubuntu Desktop 26.04 in a VM, installed unattended from the desktop ISO.
-# ubuntu-02 is often off (vm_always_on: false): created and sized while off, configured once it runs.
+# ubuntu-01, ubuntu-02 and ubuntu-03: Ubuntu Desktop 26.04 in a VM, installed unattended from the desktop ISO.
+# ubuntu-02 and ubuntu-03 are often off (vm_always_on: false): created and sized while off, configured once they run.
 # After 13-dns.yml: the VM is created with dns_vip. Then re-run 13, 20 and 21 for its DNS record and monitoring.
 # The ISO is in pve_isos (02-images.yml). The install takes about 15 minutes, then the VM boots from its disk.
 #

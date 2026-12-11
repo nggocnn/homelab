@@ -1,0 +1,113 @@
+# vm_install: clone. A full copy of vm_clone_from's disks, taken on its node while it is stopped,
+# moved offline to vm_node if that is another node, then given its own identity before it touches
+# the network: the clone starts with its link down, and through the guest agent gets its hostname,
+# static address, MAC match, machine-id, SSH host keys and RDP certificate. Then it restarts with
+# the link up. The source keeps everything it had; packages and settings come with the copy.
+
+- name: Clone {{ vm_clone_from }} as {{ inventory_hostname }}
+  when: _vm | length == 0
+  vars:
+    _src: "{{ _guests.stdout | from_json | selectattr('type', 'equalto', 'qemu') | selectattr('name', 'equalto', vm_clone_from) | first | default({}) }}"
+    _src_ip: "{{ hostvars[vm_clone_from].ansible_host }}"
+    _rdp_dir: /home/{{ vm_user }}/.local/share/gnome-remote-desktop
+    _fixup: |
+      set -eu
+      hostnamectl set-hostname {{ inventory_hostname }}
+      sed -i 's/\b{{ vm_clone_from }}\b/{{ inventory_hostname }}/g' /etc/hosts
+      find /etc/netplan -name '*.yaml' ! -name '01-network-manager-all.yaml' -delete
+      rm -f /etc/NetworkManager/system-connections/*
+      echo {{ vm_netplan_static | b64encode }} | base64 -d > /etc/netplan/90-static.yaml
+      chmod 600 /etc/netplan/90-static.yaml
+      rm -f /etc/machine-id /var/lib/dbus/machine-id
+      systemd-machine-id-setup
+      ln -sf /etc/machine-id /var/lib/dbus/machine-id
+      rm -f /etc/ssh/ssh_host_*
+      ssh-keygen -A
+      if [ -d {{ _rdp_dir }} ]; then
+        rm -f {{ _rdp_dir }}/rdp-tls.key {{ _rdp_dir }}/rdp-tls.crt
+        runuser -u {{ vm_user }} -- openssl req -x509 -newkey rsa:3072 -nodes -days {{ vm_clone_rdp_cert_days }} \
+          -subj /CN={{ inventory_hostname }}.{{ pve_domain }} \
+          -keyout {{ _rdp_dir }}/rdp-tls.key -out {{ _rdp_dir }}/rdp-tls.crt 2>/dev/null
+      fi
+      grep -rl '{{ _src_ip }}' /etc/netplan /etc/NetworkManager 2>/dev/null && exit 3 || true
+  block:
+    - name: Assert {{ vm_clone_from }} exists and is stopped
+      ansible.builtin.assert:
+        that:
+          - _src | length > 0
+          - _src.status == 'stopped'
+        fail_msg: >-
+          {{ vm_clone_from }} is {{ _src.status | default('missing') }}. The clone is taken from a
+          stopped VM, so its disk is consistent: shut it down (qm shutdown {{ _src.vmid | default('') }}) and re-run.
+        quiet: true
+
+    - name: Full clone of {{ vm_clone_from }} ({{ _src.vmid }}) on {{ _src.node }}
+      ansible.builtin.command:
+        cmd: >-
+          qm clone {{ _src.vmid }} {{ vm_vmid }}
+          --name {{ inventory_hostname }}
+          --full 1
+          --storage {{ vm_storage }}
+          {% if vm_pool %}--pool {{ vm_pool }}{% endif %}
+      delegate_to: "{{ _src.node }}"
+      register: _create
+
+    # Its own MAC (net0 keeps the source's otherwise), sized from the inventory, link down until
+    # the guest has its own address.
+    - name: Set the MAC, size and start-at-boot, link down
+      ansible.builtin.command:
+        cmd: >-
+          qm set {{ vm_vmid }}
+          --net0 virtio={{ vm_hwaddr }},bridge={{ vm_bridge }},link_down=1
+          --cores {{ vm_cores }}
+          --memory {{ vm_memory_mb }}
+          --balloon {{ vm_balloon_mb }}
+          --onboot {{ vm_onboot | bool | int }}
+      delegate_to: "{{ _src.node }}"
+
+    # Offline, so the local ZFS volumes move with it.
+    - name: Move it to {{ vm_node }}
+      ansible.builtin.command:
+        cmd: qm migrate {{ vm_vmid }} {{ vm_node }}
+      delegate_to: "{{ _src.node }}"
+      when: _src.node != vm_node
+
+    - name: Start it with the link down
+      ansible.builtin.command:
+        cmd: qm start {{ vm_vmid }}
+      delegate_to: "{{ vm_node }}"
+
+    - name: Wait for the guest agent
+      ansible.builtin.command:
+        cmd: qm agent {{ vm_vmid }} ping
+      delegate_to: "{{ vm_node }}"
+      register: _clone_agent
+      until: _clone_agent.rc == 0
+      retries: 60
+      delay: 10
+      changed_when: false
+      when: not ansible_check_mode
+
+    # Exit 3: the source's address is still configured somewhere.
+    - name: Give the guest its own identity
+      ansible.builtin.command:
+        argv: [qm, guest, exec, "{{ vm_vmid }}", --timeout, "300", --, bash, -c, "{{ _fixup }}"]
+      delegate_to: "{{ vm_node }}"
+      register: _clone_fixup
+      failed_when: (_clone_fixup.stdout | from_json).exitcode | default(1) != 0
+      when: not ansible_check_mode
+
+    - name: Shut it down
+      ansible.builtin.command:
+        cmd: qm shutdown {{ vm_vmid }} --timeout 300
+      delegate_to: "{{ vm_node }}"
+
+    - name: Bring the link up
+      ansible.builtin.command:
+        cmd: qm set {{ vm_vmid }} --net0 virtio={{ vm_hwaddr }},bridge={{ vm_bridge }}
+      delegate_to: "{{ vm_node }}"
+
+    - name: Start {{ inventory_hostname }}
+      ansible.builtin.command:
+        cmd: qm start {{ vm_vmid }}
+      delegate_to: "{{ vm_node }}"
