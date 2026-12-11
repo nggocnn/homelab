@@ -1,6 +1,6 @@
 ---
-# The backup storage and the daily job. tank lives on one node, which exports tank/backup over
-# NFS to every node, itself included: one `nfs` storage and one job back up every guest
+# The backup storage and the backup jobs. tank lives on one node, which exports tank/backup over
+# NFS to every node, itself included: one `nfs` storage and the jobs back up every guest
 # wherever it runs. storage.cfg and jobs.cfg are cluster-wide, so those are applied once.
 
 # --- NFS export, on the node with the pool -------------------------------------------------
@@ -61,14 +61,25 @@
     group: root
     mode: "0755"
 
-- name: Storage and job
+- name: Storage and jobs
   run_once: true
   delegate_to: "{{ pve_cluster_primary }}"
   vars:
     _tank_nodes: "{{ groups['pve'] | map('extract', hostvars) | selectattr('pve_tank_disk', 'defined') | map(attribute='inventory_hostname') | list }}"
-    _job: "{{ pve_backup_job | dict2items | rejectattr('key', 'equalto', 'id') | items2dict
-      | combine({'storage': pve_backup_storage, 'all': 1, 'enabled': 1},
-                {'script': '/usr/local/sbin/vzdump-hook'} if pve_backup_pause_pulse | bool else {}) }}"
+    # Each job as {id, args}: the defaults under it, empty values dropped, then storage, enabled
+    # and the hook. A job that selects nothing (no `all`, an empty `vmid`) is left out.
+    _want: >-
+      {%- set out = [] -%}
+      {%- for j in pve_backup_jobs -%}
+      {%- set a = {} -%}
+      {%- for k, v in (pve_backup_job_defaults | combine(j)).items() if k != 'id' and v | string | length > 0 -%}
+      {%- set _ = a.update({k: v}) -%}
+      {%- endfor -%}
+      {%- set _ = a.update({'storage': pve_backup_storage, 'enabled': 1}) -%}
+      {%- if pve_backup_pause_pulse | bool %}{% set _ = a.update({'script': '/usr/local/sbin/vzdump-hook'}) %}{% endif -%}
+      {%- if 'all' in a or 'vmid' in a %}{% set _ = out.append({'id': j.id, 'args': a}) %}{% endif -%}
+      {%- endfor -%}
+      {{- out -}}
   when: _tank_nodes | length > 0
   block:
     - name: List the storages
@@ -116,35 +127,38 @@
       changed_when: false
       check_mode: false
 
-    - name: Find the {{ pve_backup_job.id }} job
-      ansible.builtin.set_fact:
-        _job_now: "{{ _jobs.stdout | from_json | selectattr('id', 'equalto', pve_backup_job.id) | first | default({}) }}"
-
-    - name: Create the {{ pve_backup_job.id }} job
+    - name: Create the backup jobs
       ansible.builtin.command:
         argv: >-
-          {%- set a = ['pvesh', 'create', '/cluster/backup', '--id', pve_backup_job.id] -%}
-          {%- for k, v in _job.items() %}{% set _ = a.extend(['--' ~ k, v | string]) %}{% endfor -%}
+          {%- set a = ['pvesh', 'create', '/cluster/backup', '--id', item.id] -%}
+          {%- for k, v in item.args.items() %}{% set _ = a.extend(['--' ~ k, v | string]) %}{% endfor -%}
           {{- a -}}
-      when: _job_now | length == 0
+      loop: "{{ _want }}"
+      loop_control:
+        label: "{{ item.id }}"
+      when: item.id not in (_jobs.stdout | from_json | map(attribute='id'))
       changed_when: true
 
     # Only the keys that differ, so a setting added in the web UI and not named here stays.
     # The API returns prune-backups as an object; it is compared as its sorted k=v list.
-    - name: Update the {{ pve_backup_job.id }} job
+    - name: Update the backup jobs
       ansible.builtin.command:
         argv: >-
-          {%- set a = ['pvesh', 'set', '/cluster/backup/' ~ pve_backup_job.id] -%}
+          {%- set a = ['pvesh', 'set', '/cluster/backup/' ~ item.id] -%}
           {%- for k, v in _drift.items() %}{% set _ = a.extend(['--' ~ k, v | string]) %}{% endfor -%}
           {{- a -}}
+      loop: "{{ _want }}"
+      loop_control:
+        label: "{{ item.id }}"
       vars:
+        _now: "{{ _jobs.stdout | from_json | selectattr('id', 'equalto', item.id) | first | default({}) }}"
         _drift: >-
           {%- set d = {} -%}
-          {%- for k, v in _job.items() -%}
-          {%- set now = _job_now[k] | default('') -%}
+          {%- for k, v in item.args.items() -%}
+          {%- set now = _now[k] | default('') -%}
           {%- if now is mapping %}{% set now = now.items() | map('join', '=') | sort | join(',') %}{% set v = v.split(',') | sort | join(',') %}{% endif -%}
-          {%- if now | string != v | string %}{% set _ = d.update({k: _job[k]}) %}{% endif -%}
+          {%- if now | string != v | string %}{% set _ = d.update({k: item.args[k]}) %}{% endif -%}
           {%- endfor -%}
           {{- d -}}
-      when: _job_now | length > 0 and _drift | length > 0
+      when: _now | length > 0 and _drift | length > 0
       changed_when: true
