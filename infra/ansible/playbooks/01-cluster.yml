@@ -46,6 +46,18 @@
         name: pve_cluster
         tasks_from: verify
 
+# `pvecm add` replaces the joiner's /etc/pve, and with it /etc/pve/nodes/<node>/config, where
+# 00-host.yml registered the uplink MAC. pve-02 and pve-03 lost theirs that way, and
+# `pvenode wakeonlan` had no address for them. Register it again, now that /etc/pve is the cluster's.
+- name: Wake-on-LAN MAC after the join
+  hosts: pve
+  gather_facts: false
+  tasks:
+    - name: Register the uplink MAC
+      ansible.builtin.include_role:
+        name: pve_host
+        tasks_from: wol
+
 - name: Resource pools
   hosts: pve_primary
   gather_facts: false
