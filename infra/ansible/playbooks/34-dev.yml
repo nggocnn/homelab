@@ -1,8 +1,8 @@
 ---
-# dev-01: a headless Ubuntu 24.04 VM from the cloud image for Claude Code, with Docker Engine.
+# dev-01, dev-02, dev-03: headless Ubuntu 24.04 VMs from the cloud image for Claude Code, with Docker Engine.
 # After 13-dns.yml: the VM is created with dns_vip. Then re-run 13, 20, 21 and 12 for its DNS
 # record, monitoring and bastion alias. Run 02-images.yml first for the image.
-# Shut ubuntu-01 down first: pve-01 doesn't hold both.
+# --limit picks VMs.
 #
 #   ansible-playbook playbooks/34-dev.yml --check --diff
 #   ansible-playbook playbooks/34-dev.yml
