@@ -8,7 +8,7 @@
 #   ansible-playbook playbooks/34-dev.yml
 #   ansible-playbook playbooks/34-dev.yml -e apt_upgrade=true
 #
-# Then once, on the VM: claude, and /login.
+# Then once, on each VM: claude, and /login; gh auth login.
 - name: Controller certificate
   ansible.builtin.import_playbook: _ssh-cert.yml
 
