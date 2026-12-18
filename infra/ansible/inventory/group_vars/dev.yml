@@ -1,0 +1,25 @@
+---
+# --- vm ---------------------------------------------------------------------
+# Ubuntu 24.04 server from the cloud image, like docker-01: no desktop, so the memory goes to
+# Claude Code sessions and Docker. Reached over SSH (the CLI, or the desktop app's SSH target).
+vm_pool: container-platform
+vm_cores: 6
+vm_memory_mb: 10240
+vm_balloon_mb: 10240   # no balloon: a shrunk guest is what killed sessions on the desktops
+vm_disk_gb: 96         # repositories, node_modules and Docker images
+
+# --- packages -----------------------------------------------------------------
+# bubblewrap and socat: Claude Code's sandbox on Linux.
+apt_packages:
+  - git
+  - tmux
+  - jq
+  - ripgrep
+  - unzip
+  - build-essential
+  - bubblewrap
+  - socat
+
+# --- monitoring ---------------------------------------------------------------
+beszel_agent_docker: true
+pulse_agent_docker: true

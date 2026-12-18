@@ -1,0 +1,67 @@
+---
+# A headless machine for Claude Code: swap, kernel tunables and the CLI itself.
+
+# --- swap ---------------------------------------------------------------------
+- name: Swapfile
+  when: claude_code_swap_mb | int > 0
+  block:
+    - name: Create a swapfile of {{ claude_code_swap_mb }} MB
+      ansible.builtin.shell:
+        cmd: >-
+          fallocate -l {{ claude_code_swap_mb }}M {{ claude_code_swapfile }} &&
+          chmod 600 {{ claude_code_swapfile }} &&
+          mkswap {{ claude_code_swapfile }}
+        creates: "{{ claude_code_swapfile }}"
+
+    - name: Mount it at boot
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: "{{ claude_code_swapfile }} none swap sw 0 0"
+        regexp: '^{{ claude_code_swapfile | regex_escape }}\s'
+
+    - name: List the active swap
+      ansible.builtin.command:
+        cmd: swapon --show=NAME --noheadings
+      register: _swaps
+      changed_when: false
+      check_mode: false
+
+    - name: Turn it on
+      ansible.builtin.command:
+        cmd: swapon {{ claude_code_swapfile }}
+      changed_when: true
+      when: claude_code_swapfile not in _swaps.stdout_lines
+
+# --- tunables -------------------------------------------------------------------
+- name: Set kernel tunables
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-claude-code.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (homelab/infra/ansible) - do not edit by hand
+      {% for k, v in claude_code_sysctl.items() %}
+      {{ k }} = {{ v }}
+      {% endfor %}
+  register: _sysctl_file
+
+- name: Apply the tunables now
+  ansible.builtin.command:
+    cmd: sysctl --system
+  changed_when: false
+  when:
+    - _sysctl_file.changed
+    - not ansible_check_mode
+
+# --- claude ---------------------------------------------------------------------
+- name: Install Claude Code for {{ claude_code_user }}
+  ansible.builtin.shell:
+    cmd: set -o pipefail && curl -fsSL {{ claude_code_installer_url }} | bash
+    executable: /bin/bash
+    creates: ~{{ claude_code_user }}/.local/bin/claude
+  become: true
+  become_user: "{{ claude_code_user }}"
+
+# The installer puts claude in ~/.local/bin; Ubuntu's .profile adds it to PATH once the
+# directory exists, so a new login finds it. Sign in once by hand: claude, then /login.
