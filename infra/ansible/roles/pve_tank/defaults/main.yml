@@ -10,7 +10,10 @@ pve_tank_force_import: false
 # Datasets in place of partitions: they share the pool's free space, and a size is a
 # quota changed with zfs set rather than a boundary fixed at creation.
 pve_tank_datasets:
-  backup: { quota: 300G }   # vzdump: ~80G of containers, ~3 runs of the VMs at ~60G, room
+  # quota caps tank/backup but doesn't keep the NAS from filling the pool first (2026-12-16).
+  # `reservation: 300G` would; setting it needs 300G minus tank/backup's `used` free in the
+  # pool, so it waits until the NAS has room to give.
+  backup: { quota: 300G }   # vzdump: ~40G of containers, ~60G of docker-01, ~110G of desktops
   nas: {}                   # bind-mounted into nas-01, the rest of the disk
 
 # --- backups ------------------------------------------------------------------
@@ -19,14 +22,22 @@ pve_tank_datasets:
 # rather than fill a root filesystem.
 pve_backup_storage: backup
 
-# The VMs, as a comma-separated VMID list (VMID = last octet of ansible_host).
+# VMIDs as a comma-separated list (VMID = last octet of ansible_host): every VM, docker-01,
+# and the desktops.
 pve_backup_vmids: "{{ groups['vm'] | default([]) | map('extract', hostvars, 'ansible_host') | map('split', '.') | map('last') | join(',') }}"
+pve_backup_vmids_docker: "{{ groups['docker'] | default([]) | map('extract', hostvars, 'ansible_host') | map('split', '.') | map('last') | join(',') }}"
+pve_backup_vmids_desktop: "{{ groups['desktop'] | default([]) | map('extract', hostvars, 'ansible_host') | map('split', '.') | map('last') | join(',') }}"
 
-# Retention lives on the job, not the storage. Two jobs, because one VM run is ~60G and the
-# containers together are ~5G: the 7d/4w/3m history that fits the containers would need
-# ~700G for the VMs, and on 2026-12-11 it filled the 200G quota and the run failed.
-#   daily     every guest but the VMs, so a new container is backed up without a change here
-#   daily-vm  the VMs, two days and one week back; after `daily`, which takes ~15 min
+# Retention lives on the job, not the storage. A VM run is ~20G and the containers together
+# ~40G, so each kind gets its own job. vzdump prunes after the new archive is written, so a
+# job needs room for one copy more than it keeps.
+#   daily           every guest but the VMs, so a new container is backed up without a change here
+#   daily-vm        docker-01 (the stacks' config), two days and one week back; after `daily`,
+#                   which takes ~15 min
+#   weekly-desktop  the desktop VMs, Sunday only, one copy: ~55G, ~110G while a run is written
+# On 2026-12-11 the 7d/4w/3m history on the VMs filled the quota. From 2026-12-16 the four
+# VMs daily (~75G a night, two days kept) no longer fit in what the NAS left of the pool.
+# Peak with this split is ~230G of the 300G quota.
 # A key with an empty value is left out; a job with nothing to select is skipped.
 pve_backup_jobs:
   - id: daily
@@ -36,8 +47,12 @@ pve_backup_jobs:
     prune-backups: keep-daily=7,keep-weekly=4,keep-monthly=3
   - id: daily-vm
     schedule: "03:30"
-    vmid: "{{ pve_backup_vmids }}"
+    vmid: "{{ pve_backup_vmids_docker }}"
     prune-backups: keep-daily=2,keep-weekly=1
+  - id: weekly-desktop
+    schedule: "sun 04:00"
+    vmid: "{{ pve_backup_vmids_desktop }}"
+    prune-backups: keep-weekly=1
 
 # Merged into each job.
 pve_backup_job_defaults:

@@ -101,8 +101,12 @@
       community.general.zfs:
         name: "{{ pve_tank_pool }}/{{ item.key }}"
         state: present
-        extra_zfs_properties:
-          quota: "{{ item.value.quota | default('none') }}"
+        # reservation only when set: the module reads an unset one as null, never equal to
+        # 'none', so passing 'none' reports a change on every run. Unset after it was set,
+        # it stays: `zfs set reservation=none` by hand.
+        extra_zfs_properties: >-
+          {{ {'quota': item.value.quota | default('none')}
+             | combine({'reservation': item.value.reservation} if item.value.reservation is defined else {}) }}
       loop: "{{ pve_tank_datasets | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
