@@ -1,0 +1,16 @@
+---
+# The user Claude Code is installed for, with the native installer into ~/.local/bin.
+# It updates itself after that; the role only installs when the binary is missing.
+claude_code_user: "{{ ansible_user }}"
+claude_code_installer_url: https://claude.ai/install.sh
+
+# A swapfile, so a memory spike slows a session down instead of the OOM killer ending it.
+# The cloud image has none. 0: none.
+claude_code_swap_mb: 4096
+claude_code_swapfile: /swap.img
+
+# Large repositories and file watchers run out of the default 8192 inotify watches.
+claude_code_sysctl:
+  vm.swappiness: 10
+  fs.inotify.max_user_watches: 524288
+  fs.inotify.max_user_instances: 1024

@@ -1,0 +1,29 @@
+---
+# dev-01: a headless Ubuntu 24.04 VM from the cloud image for Claude Code, with Docker Engine.
+# After 13-dns.yml: the VM is created with dns_vip. Then re-run 13, 20, 21 and 12 for its DNS
+# record, monitoring and bastion alias. Run 02-images.yml first for the image.
+# Shut ubuntu-01 down first: pve-01 doesn't hold both.
+#
+#   ansible-playbook playbooks/34-dev.yml --check --diff
+#   ansible-playbook playbooks/34-dev.yml
+#   ansible-playbook playbooks/34-dev.yml -e apt_upgrade=true
+#
+# Then once, on the VM: claude, and /login.
+- name: Controller certificate
+  ansible.builtin.import_playbook: _ssh-cert.yml
+
+- name: Dev VMs
+  hosts: dev
+  gather_facts: false
+  roles:
+    - pve_vm
+
+- name: Login, Docker and Claude Code
+  hosts: dev
+  gather_facts: false
+  roles:
+    - guest_user
+    - apt_packages
+    - guest_ssh
+    - docker
+    - claude_code
