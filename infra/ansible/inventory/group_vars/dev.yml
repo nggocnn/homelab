@@ -20,6 +20,11 @@ apt_packages:
   - bubblewrap
   - socat
 
+# --- ssh ----------------------------------------------------------------------
+# Each dev VM's own key, signed for vm-nggocnn and only from its address: `ssh docker-01`.
+# The certificate lasts 30 days and is renewed by 34-dev.yml in its last 7.
+ssh_client_hosts: "{{ groups['docker'] }}"
+
 # --- monitoring ---------------------------------------------------------------
 beszel_agent_docker: true
 pulse_agent_docker: true

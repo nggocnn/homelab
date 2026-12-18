@@ -1,0 +1,65 @@
+---
+- name: Assert every host accepts the certificate
+  ansible.builtin.assert:
+    that: hostvars[item].ssh_principal in ssh_certs[ssh_client_cert].principals
+    fail_msg: "{{ item }} wants principal {{ hostvars[item].ssh_principal }}, not in ssh_certs.{{ ssh_client_cert }}"
+    quiet: true
+  loop: "{{ ssh_client_hosts }}"
+
+- name: Create /home/{{ ssh_client_user }}/.ssh
+  ansible.builtin.file:
+    path: /home/{{ ssh_client_user }}/.ssh
+    state: directory
+    owner: "{{ ssh_client_user }}"
+    group: "{{ ssh_client_user }}"
+    mode: "0700"
+
+- name: Generate the key
+  community.crypto.openssh_keypair:
+    path: "{{ ssh_client_identity_file }}"
+    type: ed25519
+    comment: "{{ ssh_client_user }}@{{ inventory_hostname }}"
+    owner: "{{ ssh_client_user }}"
+    group: "{{ ssh_client_user }}"
+    mode: "0600"
+    regenerate: "{{ 'always' if ssh_client_rotate | bool else 'never' }}"
+
+- name: Certificate for the key
+  ansible.builtin.import_role:
+    name: ssh_ca
+    tasks_from: remote
+  vars:
+    ssh_ca_remote: "{{ ssh_certs[ssh_client_cert] | combine({
+      'type': 'user',
+      'id': ssh_client_user ~ '@' ~ inventory_hostname,
+      'options': ['clear', 'permit-pty', 'source-address=' ~ ansible_host],
+      'key_pub': ssh_client_identity_file ~ '.pub',
+      'cert_path': ssh_client_identity_file ~ '-cert.pub',
+      'owner': ssh_client_user
+      }) }}"
+
+- name: Trust the host CA
+  ansible.builtin.copy:
+    dest: /etc/ssh/ssh_known_hosts
+    content: "{{ ssh_host_ca_line }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write ~/.ssh/config
+  ansible.builtin.copy:
+    dest: /home/{{ ssh_client_user }}/.ssh/config
+    owner: "{{ ssh_client_user }}"
+    group: "{{ ssh_client_user }}"
+    mode: "0600"
+    content: |
+      # Managed by Ansible (homelab/infra/ansible) - do not edit by hand
+      {% for host in ssh_client_hosts %}
+      Host {{ host }} {{ host }}.{{ pve_domain }}
+          HostName {{ hostvars[host].ansible_host }}
+          User {{ hostvars[host].ansible_user }}
+
+      {% endfor %}
+      Host *
+          IdentityFile {{ ssh_client_identity_file }}
+          IdentitiesOnly yes

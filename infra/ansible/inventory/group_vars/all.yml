@@ -44,6 +44,7 @@ ssh_certs:
   controller: { id: ansible@controller, principals: [pve-root, lxc-root, edge-root, vm-nggocnn], valid: +7d, renew: +1d }
   personal: { id: nggocnn@laptop, principals: [pve-root, lxc-root, edge-root, vm-nggocnn, bastion], valid: +52w, renew: +30d }
   bastion: { principals: [lxc-root, vm-nggocnn], valid: +30d, renew: +7d }
+  dev: { principals: [vm-nggocnn], valid: +30d, renew: +7d }   # the dev VMs' own key, to docker-01 (34-dev.yml)
   host: { valid: +52w, renew: +30d }
 
 # Public keys refused everywhere, whatever certificate they carry. Then re-run the host's playbook.
