@@ -1,0 +1,9 @@
+---
+# An SSH client on a guest, built like the bastion's: a key generated on the guest, a certificate
+# from the user CA (ssh_certs[ssh_client_cert]) usable only from the guest's own address, the host
+# CA trusted, and a ~/.ssh/config entry per host in ssh_client_hosts.
+ssh_client_user: "{{ ansible_user }}"
+ssh_client_identity_file: /home/{{ ssh_client_user }}/.ssh/id_homelab
+ssh_client_cert: dev            # an ssh_certs entry: principals, validity and renewal
+ssh_client_hosts: []            # inventory hosts; each must accept one of the certificate's principals
+ssh_client_rotate: false        # -e ssh_client_rotate=true replaces the key

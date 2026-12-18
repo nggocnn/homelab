@@ -27,3 +27,4 @@
     - guest_ssh
     - docker
     - claude_code
+    - ssh_client
