@@ -6,11 +6,12 @@
 # running the ESPHome `bluetooth_proxy` component, so no adapter is passed through.
 #
 # Container install = no Supervisor and no add-on store. What add-ons did is a service here.
-# Tags: `stable` follows releases. Pin a version (e.g. 2026.11.2) once it runs, then bump it
-# on purpose; update with: ansible-playbook playbooks/31-stacks.yml -e compose_pull=true
+# Tags are pinned: bump them here on purpose, then ansible-playbook playbooks/31-stacks.yml.
+# Never below Home Assistant 2026.12.2 or ESPHome 2026.11.3: older images carry the vulnerable
+# orjson (code execution, no upstream fix); these ship Trail of Bits' meteorjson in its place.
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:stable
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
     container_name: homeassistant
     network_mode: host            # http://ha.nggocnn.internal:8123
     restart: unless-stopped
@@ -22,7 +23,7 @@ services:
       - /run/dbus:/run/dbus:ro    # only for HA's own Bluetooth integration; harmless without an adapter
 
   esphome:
-    image: ghcr.io/esphome/esphome:stable
+    image: ghcr.io/esphome/esphome:2026.12.1
     container_name: esphome
     network_mode: host            # dashboard on http://esphome.nggocnn.internal:6052, mDNS to the boards
     restart: unless-stopped
