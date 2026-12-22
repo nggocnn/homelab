@@ -1,5 +1,5 @@
 ---
-beszel_agent_version: "0.20.0"
+beszel_agent_version: "0.21.2"
 beszel_agent_listen: "{{ ansible_host }}:45876"
 
 # Joins the docker group, so the agent reports each container.
