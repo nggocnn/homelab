@@ -11,7 +11,7 @@
 # orjson (code execution, no upstream fix); these ship Trail of Bits' meteorjson in its place.
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.12.2
+    image: ghcr.io/home-assistant/home-assistant:2026.12.3
     container_name: homeassistant
     network_mode: host            # http://ha.nggocnn.internal:8123
     restart: unless-stopped
@@ -23,7 +23,7 @@ services:
       - /run/dbus:/run/dbus:ro    # only for HA's own Bluetooth integration; harmless without an adapter
 
   esphome:
-    image: ghcr.io/esphome/esphome:2026.12.1
+    image: ghcr.io/esphome/esphome:2026.12.2
     container_name: esphome
     network_mode: host            # dashboard on http://esphome.nggocnn.internal:6052, mDNS to the boards
     restart: unless-stopped

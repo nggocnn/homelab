@@ -1,5 +1,5 @@
 ---
-beszel_version: "0.20.0"
+beszel_version: "0.21.2"
 beszel_dir: /opt/beszel
 beszel_data_dir: /var/lib/beszel
 beszel_port: 8090
