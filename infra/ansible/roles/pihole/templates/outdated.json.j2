@@ -1,0 +1,9 @@
+{#- The components older than pihole_min_versions, from _versions_text, the content of /etc/pihole/versions (CORE_VERSION=v6.7). -#}
+{%- set old = [] -%}
+{%- for name, minimum in pihole_min_versions.items() -%}
+{%-   set have = _versions_text | regex_search('(?m)^' ~ (name | upper) ~ '_VERSION=v([0-9.]+)', '\\1') -%}
+{%-   if not have or have[0] is version(minimum, '<') -%}
+{%-     set _ = old.append(name) -%}
+{%-   endif -%}
+{%- endfor -%}
+{{ old | to_json }}

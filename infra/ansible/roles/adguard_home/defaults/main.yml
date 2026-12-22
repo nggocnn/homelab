@@ -1,6 +1,7 @@
 ---
 # Pinned, not latest: an upstream release should never arrive on its own schedule.
-adguard_version: v0.107.79
+# Bump and run 13-dns.yml --tags update.
+adguard_version: v1.0.3
 adguard_dir: /opt/AdGuardHome
 
 # Pi-hole owns :53 and :80, so AdGuard takes the loopback resolver and a spare UI port.

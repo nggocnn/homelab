@@ -64,6 +64,44 @@
         path: /tmp/pihole-install.sh
         state: absent
 
+- name: Read the installed versions
+  ansible.builtin.command:
+    cmd: cat /etc/pihole/versions
+  register: _pihole_versions
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [update]
+
+- name: Update Pi-hole
+  when: _outdated | length > 0
+  tags: [update]
+  vars:
+    _versions_text: "{{ _pihole_versions.stdout | default('') }}"
+    _outdated: "{{ lookup('ansible.builtin.template', 'outdated.json.j2') | from_json }}"
+  block:
+    - name: Run the updater
+      ansible.builtin.command:
+        cmd: pihole -up
+      changed_when: true
+
+    - name: Read the versions after the update
+      ansible.builtin.command:
+        cmd: cat /etc/pihole/versions
+      register: _pihole_versions_after
+      changed_when: false
+
+- name: Assert nothing is older than pihole_min_versions
+  ansible.builtin.assert:
+    that: _outdated | length == 0
+    fail_msg: "Still older than pihole_min_versions after pihole -up: {{ _outdated | join(', ') }}"
+    quiet: true
+  vars:
+    _versions_text: "{{ _pihole_versions_after.stdout }}"
+    _outdated: "{{ lookup('ansible.builtin.template', 'outdated.json.j2') | from_json }}"
+  when: _pihole_versions_after is not skipped and not ansible_check_mode
+  tags: [update]
+
 # One record per inventory host, so every node and container has a name in pve_domain
 # and the resolvers cannot disagree about it. Same idea as pve_host's /etc/hosts.
 - name: Build the host records
