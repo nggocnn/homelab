@@ -239,46 +239,52 @@ the tunnel's overview) means writing the new one on all three.
 
 **Routes.**
 
-| Public name | Origin | Origin settings |
-| --- | --- | --- |
-| `pve.nggocnn.dev` | `https://10.10.10.10:8006` (the cluster VIP) | No TLS Verify, Origin Server Name `pve.nggocnn.internal`, Protect with Access |
+| Public name | Origin | Origin settings | Behind Access |
+| --- | --- | --- | --- |
+| `pve.nggocnn.dev` | `https://10.10.10.10:8006` (the cluster VIP) | No TLS Verify, Origin Server Name `pve.nggocnn.internal`, Protect with Access | Yes, `Proxmox` |
+| `guacamole.nggocnn.dev` | `http://10.10.10.150:8080` (docker-01) | Protect with Access | Yes, `Guacamole` |
+| `homa.nggocnn.dev` | `http://10.10.10.150:8123` (Home Assistant on docker-01) | Defaults | No, only Home Assistant's own login |
+| `language-playground.nggocnn.dev` | `http://10.10.10.150:8090` (docker-01) | Defaults | No, only the app's own sign-in |
+| `language-playground-s3.nggocnn.dev` | `http://10.10.10.150:8090` (docker-01) | Defaults | No |
 
 Everything else answers 404 at the tunnel.
 
-**Access.** No route is published without a Cloudflare Access application in front of it.
-`pve.nggocnn.dev` has three layers:
+**Access.** `pve.nggocnn.dev` and `guacamole.nggocnn.dev`, which lead to the machines themselves,
+each sit behind a Cloudflare Access application and have three layers:
 
 1. Access login: a one-time PIN to an email the `Me only` policy allows (Allow, one email, no Bypass or Service Auth rules).
 2. Access MFA: an authenticator app (TOTP) or a security key, remembered for 24 hours.
-3. The Proxmox login.
+3. The service's own login (Proxmox or Guacamole).
 
 | Setting | Where | Value |
 | --- | --- | --- |
 | Team | Zero Trust | `nggocnn` (`nggocnn.cloudflareaccess.com`), Free plan |
-| Application | Access controls -> Applications -> `Proxmox` | `pve.nggocnn.dev`, whole host, 24 h session, policy `Me only`, MFA customised to authenticator app or security key |
+| Applications | Access controls -> Applications -> `Proxmox`, `Guacamole` | `pve.nggocnn.dev` and `guacamole.nggocnn.dev`, one application each: whole host, 24 h session, policy `Me only`, MFA customised to authenticator app or security key |
 | MFA methods | Access controls -> Access settings | Authenticator application and security key allowed, 24 h; global enforcement off, so each application opts in |
 | App Launcher | Access controls -> Access settings -> App Launcher | Policy `Me only`, needed to enrol MFA devices at `nggocnn.cloudflareaccess.com/AddMfaDevice` |
-| Tunnel check | The route's Access settings | Protect with Access, team `nggocnn`, the `Proxmox` application's AUD tag |
+| Tunnel check | Each route's Access settings | Protect with Access, team `nggocnn`, that route's application's AUD tag |
 
 The last row makes cloudflared itself refuse a request without a valid Access token for that
 application, so Access protects the origin even if the edge rule were ever removed. The AUD tag is
-under the application's Additional settings; the field takes it only after Enter turns it into a chip.
+under the application's Additional settings. An application that is deleted and created again gets a
+new tag, and the route refuses every login until it has the new one.
 
 A lost phone: delete the device under Team & Resources -> Users -> MFA devices, then enrol again.
-Over Tailscale or the LAN, `https://pve.nggocnn.internal:8006` does not pass through Access, so the
-Proxmox login is the only layer there.
+Over Tailscale or the LAN, `https://pve.nggocnn.internal:8006` and `http://guacamole.nggocnn.internal:8080`
+do not pass through Access, so the service's own login is the only layer there.
 
 **Checks.**
 
 ```bash
 curl -sI https://pve.nggocnn.dev/ | head -3     # 302 to nggocnn.cloudflareaccess.com, never 200
+curl -sI https://guacamole.nggocnn.dev/ | head -3   # the same
 ssh root@10.10.10.101 'journalctl -u cloudflared -n 20 --no-pager'   # "Registered tunnel connection" x4, the pushed config
 curl -s http://10.10.10.101:20241/ready         # {"status":200,"readyConnections":4,...}
 ```
 
-Uptime Kuma watches both: a `Tunnel` group with each replica's `/ready`, and `pve.nggocnn.dev
-behind Access`, which only accepts the 302. The edge sends that 302 even with every replica down,
-so it watches Access, not the tunnel. The metrics address also serves `/metrics` and
+Uptime Kuma watches both in its `Tunnel` group: each replica's `/ready`, and `<name> behind Access`
+for the two protected names, which only accepts the 302. The edge sends that 302 even with every
+replica down, so it watches Access, not the tunnel. The metrics address also serves `/metrics` and
 `/debug/pprof` to the LAN.
 
 ### DNS
