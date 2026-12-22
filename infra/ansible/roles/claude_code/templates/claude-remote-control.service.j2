@@ -1,0 +1,22 @@
+# Managed by Ansible (homelab/infra/ansible) - do not edit by hand
+# claude remote-control in tmux: systemd restarts it when it exits (it gives up after ~10 min
+# offline). Attach as {{ claude_code_user }} with: tmux -L claude-rc attach
+[Unit]
+Description=Claude Code Remote Control server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=forking
+User={{ claude_code_user }}
+Group={{ claude_code_user }}
+WorkingDirectory={{ claude_code_rc_dir }}
+Environment=HOME=/home/{{ claude_code_user }}
+Environment=PATH=/home/{{ claude_code_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/tmux -L claude-rc new-session -d -s claude-rc -c {{ claude_code_rc_dir }} /home/{{ claude_code_user }}/.local/bin/claude remote-control {{ claude_code_rc_args }}
+ExecStop=/usr/bin/tmux -L claude-rc kill-server
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
