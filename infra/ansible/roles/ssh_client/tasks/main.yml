@@ -6,7 +6,7 @@
     quiet: true
   loop: "{{ ssh_client_hosts }}"
 
-- name: Create /home/{{ ssh_client_user }}/.ssh
+- name: Create the .ssh directory of {{ ssh_client_user }}
   ansible.builtin.file:
     path: /home/{{ ssh_client_user }}/.ssh
     state: directory

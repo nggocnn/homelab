@@ -14,3 +14,12 @@ claude_code_sysctl:
   vm.swappiness: 10
   fs.inotify.max_user_watches: 524288
   fs.inotify.max_user_instances: 1024
+
+# Remote Control server mode (`claude remote-control`), kept running by systemd inside a tmux
+# session on its own socket, so its prompts can be answered by attaching to it:
+#   tmux -L claude-rc attach        (detach: Ctrl-b d)
+# The first start needs a person there once: sign in, "Enable Remote Control?", trust the folder.
+# Sessions open from claude.ai/code and the Claude mobile app, in claude_code_rc_dir, ~/Things.
+claude_code_rc_enabled: true
+claude_code_rc_dir: /home/{{ claude_code_user }}/Things
+claude_code_rc_args: ""

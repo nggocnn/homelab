@@ -85,3 +85,31 @@
     name: gh
     state: present
     update_cache: "{{ _gh_repo is changed }}"
+
+# --- remote control ---------------------------------------------------------------
+- name: Remote Control server
+  when: claude_code_rc_enabled | bool
+  block:
+    - name: Create the Remote Control folder, {{ claude_code_rc_dir }}
+      ansible.builtin.file:
+        path: "{{ claude_code_rc_dir }}"
+        state: directory
+        owner: "{{ claude_code_user }}"
+        group: "{{ claude_code_user }}"
+        mode: "0755"
+
+    - name: Install the claude-remote-control unit
+      ansible.builtin.template:
+        src: claude-remote-control.service.j2
+        dest: /etc/systemd/system/claude-remote-control.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: restart claude-remote-control
+
+    - name: Enable and start claude-remote-control
+      ansible.builtin.systemd_service:
+        name: claude-remote-control
+        enabled: true
+        state: started
+        daemon_reload: true
