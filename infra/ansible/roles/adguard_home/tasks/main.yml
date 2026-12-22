@@ -33,10 +33,14 @@
           enabled: "{{ adguard_safe_search | bool }}"
   no_log: true
 
-- name: Look for the AdGuard Home binary
-  ansible.builtin.stat:
-    path: "{{ adguard_dir }}/AdGuardHome"
-  register: _adguard_bin
+- name: Read the installed version
+  ansible.builtin.command:
+    cmd: "{{ adguard_dir }}/AdGuardHome --version"
+  register: _adguard_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [update]
 
 - name: Install AdGuard Home {{ adguard_version }}
   ansible.builtin.unarchive:
@@ -45,7 +49,9 @@
     remote_src: true
     owner: root
     group: root
-  when: not _adguard_bin.stat.exists
+  when: (_adguard_installed.stdout | default('')).split() | last | default('') != adguard_version
+  notify: restart adguardhome
+  tags: [update]
 
 - name: Look for the config
   ansible.builtin.stat:
@@ -113,9 +119,11 @@
 
 - name: Flush handlers so the resolver is live before pihole points at it
   ansible.builtin.meta: flush_handlers
+  tags: [update]
 
 - name: Wait for the resolver
   ansible.builtin.wait_for:
     host: "{{ adguard_dns_bind }}"
     port: "{{ adguard_dns_port }}"
     timeout: 30
+  tags: [update]

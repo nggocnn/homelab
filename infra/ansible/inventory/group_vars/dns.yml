@@ -43,3 +43,6 @@ keepalived_scripts:
 
 # Any name; only whether something replies matters.
 dns_probe_name: "{{ groups['pve'][0] }}.{{ pve_domain }}"
+
+# 13-dns.yml resolves this through each member before the next one; it has to come from outside.
+dns_check_name: one.one.one.one

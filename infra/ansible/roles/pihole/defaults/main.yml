@@ -1,4 +1,11 @@
 ---
+# The oldest versions accepted. Pi-hole can't be pinned: `pihole -up` always goes to the latest
+# release. It runs only when a component is older than this: bump and run 13-dns.yml --tags update.
+pihole_min_versions:
+  core: "6.7"
+  web: "6.6.2"
+  ftl: "6.9.1"
+
 # Upstream is AdGuard on the loopback; AdGuard does the DNS-over-TLS and the DNSSEC
 # validation, so doing it again here buys nothing.
 pihole_upstreams:

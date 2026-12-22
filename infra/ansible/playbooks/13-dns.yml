@@ -4,6 +4,11 @@
 #
 # Config comes from here, not from the two web UIs - a UI change is overwritten on the next run.
 #
+# One member at a time, dns_vip's usual holder last, and each has to resolve an outside name before
+# the next is touched: a bad release stops the play with the other members still answering.
+# To update, bump adguard_version or pihole_min_versions in the roles' defaults, then:
+#   ansible-playbook playbooks/13-dns.yml --tags update
+#
 #   (umask 077; mkpasswd -m bcrypt -R 10 > adguard-password.hash)
 #   (umask 077; read -rsp 'Pi-hole password: ' p && printf '%s' "$p" > pihole-password; unset p)
 #   ansible-playbook playbooks/13-dns.yml
@@ -13,6 +18,8 @@
 - name: DNS
   hosts: dns
   gather_facts: false
+  serial: 1
+  order: reverse_inventory
   roles:
     - pve_lxc
     - guest_ssh
@@ -20,3 +27,14 @@
     - adguard_home   # the upstream first, so pihole has somewhere to forward
     - pihole
     - keepalived     # the VIP last, once something can answer on it
+  post_tasks:
+    - name: Resolve an outside name through Pi-hole and AdGuard
+      ansible.builtin.command:
+        cmd: dig +short +time=2 +tries=1 @{{ ansible_host }} A {{ dns_check_name }}
+      register: _dns_check
+      until: _dns_check.rc == 0 and _dns_check.stdout | trim | length > 0
+      retries: 15
+      delay: 2
+      changed_when: false
+      check_mode: false
+      tags: [update]
